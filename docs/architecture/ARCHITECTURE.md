@@ -45,8 +45,8 @@ Speechos is a local-first speech analysis and synthesis platform. Record speech 
 │     │       Kitten, Chatterbox, Bark, eSpeak-NG,             │
 │     │       Docker engines → src/docker_tts.py               │
 │     ├─ Emotion: emotion2vec+, transformers SER pipelines     │
-│     ├─ Diarization: pyannote community-1, Resemblyzer,       │
-│     │       SpeechBrain, Sortformer                          │
+│     ├─ Diarization: Nemotron 3 (default), pyannote,          │
+│     │       Resemblyzer, SpeechBrain, Sortformer             │
 │     └─ VAD: Silero (silero-vad package)                      │
 │                                                              │
 │  src/config.py  tier detection + config.yaml + SPEECHOS_* env │
@@ -205,7 +205,7 @@ docker compose -f docker/docker-compose.cpu.yml up --build
 - Web image: built with `NEXT_PUBLIC_API_URL` (build arg, default
   `http://localhost:36300` — the browser calls the API directly), serves port 36301.
 - nginx (port 80): `/` → web, `/api/` → api.
-- Pass `HF_TOKEN` (GPU compose) to enable pyannote community-1 diarization.
+- Pass `HF_TOKEN` (GPU compose) to use gated models such as pyannote community-1.
 
 ---
 

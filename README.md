@@ -41,8 +41,8 @@ The screenshots use synthetic demo recordings.
 
 ```bash
 cd web && pnpm install && cd ..
-cd api && uv sync --extra gpu && cd ..   # --extra gpu adds pyannote and ModelScope; omit on CPU-only machines
-cp .env.example .env                       # optional: HF_TOKEN for pyannote diarization
+cd api && uv sync --extra gpu && cd ..   # --extra gpu adds pyannote (optional) and ModelScope; omit on CPU-only machines
+cp .env.example .env                       # optional: HF_TOKEN for gated models such as pyannote
 ```
 
 ### 2. Run
@@ -114,15 +114,17 @@ The API detects GPU, VRAM and RAM and picks models per tier:
 
 | Tier | Speech to text | Emotion | Speakers |
 |---|---|---|---|
-| `cpu-2gb` … `cpu-32gb` | Whisper tiny … medium (int8) | — | — |
-| `gpu-4gb` | Whisper small (fp16) | — | — |
-| `gpu-8gb` | Whisper turbo | emotion2vec+ base | — |
-| `gpu-12gb` | Whisper large-v3 (int8/fp16) | emotion2vec+ base | pyannote or Resemblyzer |
-| `gpu-24gb`, `gpu-32gb` | Whisper large-v3 (fp16) | emotion2vec+ large | pyannote or Resemblyzer |
+| `cpu-2gb`, `cpu-4gb` | Whisper tiny (int8) | — | — |
+| `cpu-8gb` … `cpu-32gb` | Whisper base … medium (int8) | — | Nemotron 3 (CPU) |
+| `gpu-4gb` | Whisper small (fp16) | — | Nemotron 3 |
+| `gpu-8gb` | Whisper turbo | emotion2vec+ base | Nemotron 3 |
+| `gpu-12gb` | Whisper large-v3 (int8/fp16) | emotion2vec+ base | Nemotron 3 |
+| `gpu-24gb`, `gpu-32gb` | Whisper large-v3 (fp16) | emotion2vec+ large | Nemotron 3 |
 
 `hybrid-*-gpu` tiers (GPU plus at least 8 GB RAM) use the same models as the matching `gpu-*` tier. Text to speech is
-Piper (Finnish Harri, English Lessac) on every tier. Speaker analysis uses pyannote community-1 when
-`HF_TOKEN` is set and its terms are accepted; otherwise it falls back to Resemblyzer automatically.
+Piper (Finnish Harri, English Lessac) on every tier. Speakers are told apart with
+[Nemotron-3-Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) (up to 8 speakers, about 400 MB, no
+token needed); if it cannot be downloaded, Resemblyzer takes over automatically.
 
 Overrides:
 
@@ -200,7 +202,7 @@ The web image bakes in the API URL the browser uses (`SPEECHOS_PUBLIC_API_URL`, 
 - **API**: Python 3.11–3.13, FastAPI, uvicorn, PyTorch 2.11 (CUDA 12.8 or CPU)
 - **Speech to text**: faster-whisper (Vosk, WhisperX, NeMo and others selectable)
 - **Text to speech**: Piper (Kokoro, Chatterbox, Kitten, eSpeak-NG and Docker engines selectable)
-- **Analysis**: librosa, emotion2vec+, pyannote / Resemblyzer, Silero VAD
+- **Analysis**: librosa, emotion2vec+, Nemotron 3 Diarization (pyannote, Resemblyzer selectable), Silero VAD
 - **Tooling**: pnpm, uv, ruff, ESLint, GitHub Actions
 
 ## License

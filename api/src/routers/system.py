@@ -113,8 +113,10 @@ MODEL_OPTIONS = {
         {"engine": "none", "model": "none", "label": "Disabled"},
     ],
     "diarization": [
+        # NVIDIA Nemotron-3-Diarization (Sortformer v3) — transformers, OpenMDW-1.1, not gated
+        {"engine": "nemotron", "model": "nvidia/Nemotron-3-Diarization", "label": "Nemotron 3 Diarization (recommended, up to 8 speakers)"},
         # PyAnnote 4.0 community-1 — supersedes 3.1, free CC-BY-4.0 (new 2026)
-        {"engine": "pyannote", "model": "pyannote/speaker-diarization-community-1", "label": "PyAnnote community-1 (4.0, best accuracy, free)"},
+        {"engine": "pyannote", "model": "pyannote/speaker-diarization-community-1", "label": "PyAnnote community-1 (gated: needs a Hugging Face token)"},
         # PyAnnote 3.1 — previous SOTA (requires HuggingFace gated access)
         {"engine": "pyannote", "model": "pyannote/speaker-diarization-3.1", "label": "PyAnnote 3.1 (gated model)"},
         # NVIDIA Sortformer — end-to-end streaming diarization (new 2026, GPU)
@@ -179,7 +181,7 @@ def _check_engine_installed(engine: str) -> bool:
             import whisperx  # noqa: F401
         elif engine == "moonshine":
             import moonshine  # noqa: F401
-        elif engine in ("wav2vec2-stt", "wav2vec2-ser", "hubert-ser", "wavlm-ser", "wav2small", "granite-speech"):
+        elif engine in ("nemotron", "wav2vec2-stt", "wav2vec2-ser", "hubert-ser", "wavlm-ser", "wav2small", "granite-speech"):
             import transformers  # noqa: F401
         elif engine == "kitten":
             import kittentts  # noqa: F401

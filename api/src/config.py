@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import logging
 import os
 from dataclasses import dataclass, field, replace
@@ -82,13 +81,12 @@ class AppConfig:
 # another language switch to that language's Piper voice (see src/lang.py).
 _PIPER_FI: dict[str, Any] = {"engine": "piper", "model": "fi_FI-harri-medium", "device": "cpu"}
 
-# Placeholder resolved in load_config(): pyannote community-1 when HF_TOKEN is set
-# and pyannote.audio is installed, Resemblyzer otherwise.
-_PYANNOTE_OR_RESEMBLYZER = "pyannote-or-resemblyzer"
-PYANNOTE_DIARIZATION: dict[str, Any] = {
-    "engine": "pyannote", "model": "pyannote/speaker-diarization-community-1", "device": "cuda",
-}
-RESEMBLYZER_DIARIZATION: dict[str, Any] = {"engine": "resemblyzer", "model": "dvector", "device": "cuda"}
+# Speaker diarization: NVIDIA Nemotron-3-Diarization (up to 8 speakers, not gated, commercial use allowed).
+# About 0.5–0.9 GB of VRAM; one hour of audio takes ~12 s on an RTX 4090. On a CPU roughly 10× real time.
+# If it cannot load, ModelManager falls back to Resemblyzer.
+NEMOTRON_MODEL = "nvidia/Nemotron-3-Diarization"
+_NEMOTRON_GPU: dict[str, Any] = {"engine": "nemotron", "model": NEMOTRON_MODEL, "device": "cuda"}
+_NEMOTRON_CPU: dict[str, Any] = {"engine": "nemotron", "model": NEMOTRON_MODEL, "device": "cpu"}
 
 TIER_CONFIGS: dict[str, Any] = {
     # CPU-only
@@ -111,7 +109,7 @@ TIER_CONFIGS: dict[str, Any] = {
         "stt": {"engine": "faster-whisper", "model": "base", "device": "cpu", "compute_type": "int8"},
         "tts": _PIPER_FI,
         "emotion": None,
-        "diarization": None,
+        "diarization": _NEMOTRON_CPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
     },
     "cpu-16gb": {
@@ -119,14 +117,14 @@ TIER_CONFIGS: dict[str, Any] = {
         "tts": _PIPER_FI,
         "tts_fast": _PIPER_FI,
         "emotion": None,
-        "diarization": None,
+        "diarization": _NEMOTRON_CPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
     },
     "cpu-32gb": {
         "stt": {"engine": "faster-whisper", "model": "medium", "device": "cpu", "compute_type": "int8"},
         "tts": _PIPER_FI,
         "emotion": None,
-        "diarization": None,
+        "diarization": _NEMOTRON_CPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
     },
     # GPU-only
@@ -134,35 +132,35 @@ TIER_CONFIGS: dict[str, Any] = {
         "stt": {"engine": "faster-whisper", "model": "small", "device": "cuda", "compute_type": "float16"},
         "tts": _PIPER_FI,
         "emotion": None,
-        "diarization": None,
+        "diarization": _NEMOTRON_GPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
     },
     "gpu-8gb": {
         "stt": {"engine": "faster-whisper", "model": "turbo", "device": "cuda", "compute_type": "float16"},
         "tts": _PIPER_FI,
         "emotion": {"engine": "emotion2vec", "model": "iic/emotion2vec_base_finetuned", "device": "cuda"},
-        "diarization": None,
+        "diarization": _NEMOTRON_GPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
     },
     "gpu-12gb": {
         "stt": {"engine": "faster-whisper", "model": "large-v3", "device": "cuda", "compute_type": "int8_float16"},
         "tts": _PIPER_FI,
         "emotion": {"engine": "emotion2vec", "model": "iic/emotion2vec_base_finetuned", "device": "cuda"},
-        "diarization": _PYANNOTE_OR_RESEMBLYZER,
+        "diarization": _NEMOTRON_GPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
     },
     "gpu-24gb": {
         "stt": {"engine": "faster-whisper", "model": "large-v3", "device": "cuda", "compute_type": "float16"},
         "tts": _PIPER_FI,
         "emotion": {"engine": "emotion2vec", "model": "iic/emotion2vec_plus_large", "device": "cuda"},
-        "diarization": _PYANNOTE_OR_RESEMBLYZER,
+        "diarization": _NEMOTRON_GPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
     },
     "gpu-32gb": {
         "stt": {"engine": "faster-whisper", "model": "large-v3", "device": "cuda", "compute_type": "float16"},
         "tts": _PIPER_FI,
         "emotion": {"engine": "emotion2vec", "model": "iic/emotion2vec_plus_large", "device": "cuda"},
-        "diarization": _PYANNOTE_OR_RESEMBLYZER,
+        "diarization": _NEMOTRON_GPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
     },
     # Hybrid
@@ -170,35 +168,35 @@ TIER_CONFIGS: dict[str, Any] = {
         "stt": {"engine": "faster-whisper", "model": "small", "device": "cuda", "compute_type": "float16"},
         "tts": _PIPER_FI,
         "emotion": None,
-        "diarization": None,
+        "diarization": _NEMOTRON_GPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
     },
     "hybrid-8gb-gpu": {
         "stt": {"engine": "faster-whisper", "model": "turbo", "device": "cuda", "compute_type": "float16"},
         "tts": _PIPER_FI,
         "emotion": {"engine": "emotion2vec", "model": "iic/emotion2vec_base_finetuned", "device": "cuda"},
-        "diarization": None,
+        "diarization": _NEMOTRON_GPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
     },
     "hybrid-12gb-gpu": {
         "stt": {"engine": "faster-whisper", "model": "large-v3", "device": "cuda", "compute_type": "int8_float16"},
         "tts": _PIPER_FI,
         "emotion": {"engine": "emotion2vec", "model": "iic/emotion2vec_base_finetuned", "device": "cuda"},
-        "diarization": _PYANNOTE_OR_RESEMBLYZER,
+        "diarization": _NEMOTRON_GPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
     },
     "hybrid-24gb-gpu": {
         "stt": {"engine": "faster-whisper", "model": "large-v3", "device": "cuda", "compute_type": "float16"},
         "tts": _PIPER_FI,
         "emotion": {"engine": "emotion2vec", "model": "iic/emotion2vec_plus_large", "device": "cuda"},
-        "diarization": _PYANNOTE_OR_RESEMBLYZER,
+        "diarization": _NEMOTRON_GPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
     },
     "hybrid-32gb-gpu": {
         "stt": {"engine": "faster-whisper", "model": "large-v3", "device": "cuda", "compute_type": "float16"},
         "tts": _PIPER_FI,
         "emotion": {"engine": "emotion2vec", "model": "iic/emotion2vec_plus_large", "device": "cuda"},
-        "diarization": _PYANNOTE_OR_RESEMBLYZER,
+        "diarization": _NEMOTRON_GPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
     },
 }
@@ -293,22 +291,6 @@ def _resolve_tier(mode: ComputeMode, ram_gb: float, vram_gb: float) -> str:
     return "hybrid-32gb-gpu"
 
 
-def pyannote_available() -> bool:
-    """pyannote community-1 is gated on HuggingFace: needs HF_TOKEN + the package."""
-    if not os.environ.get("HF_TOKEN"):
-        return False
-    try:
-        return importlib.util.find_spec("pyannote.audio") is not None
-    except ModuleNotFoundError:
-        return False
-
-
-def _resolve_slot(value: Any) -> dict[str, Any] | None:
-    if value == _PYANNOTE_OR_RESEMBLYZER:
-        return dict(PYANNOTE_DIARIZATION if pyannote_available() else RESEMBLYZER_DIARIZATION)
-    return dict(value) if value is not None else None
-
-
 def _dict_to_model_config(d: dict[str, Any] | None) -> ModelConfig | None:
     if d is None or d.get("engine") in (None, "none"):
         return None
@@ -343,7 +325,7 @@ def load_config(config_path: str | None = None) -> AppConfig:
 
     cfg = AppConfig(hardware=hw)
     for slot in MODEL_SLOTS:
-        setattr(cfg, slot, _dict_to_model_config(_resolve_slot(tier_defaults.get(slot))))
+        setattr(cfg, slot, _dict_to_model_config(tier_defaults.get(slot)))
 
     _apply_yaml_overrides(cfg, yaml_cfg)
     _apply_env_overrides(cfg)

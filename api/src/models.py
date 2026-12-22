@@ -17,7 +17,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, TypeVar
 
-from src.config import AppConfig, ModelConfig
+from src.config import NEMOTRON_MODEL, AppConfig, ModelConfig
 from src.lang import (
     UnsupportedLanguageError,
     base_language,
@@ -29,6 +29,8 @@ from src.lang import (
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
+
+NEMOTRON_REVISION = "52a432672732425e4c19765b9fec9b5810e6f4ba"
 
 TTS_SLOTS = ("tts", "tts_fast", "tts_expressive", "tts_clone")
 
@@ -113,12 +115,13 @@ class ModelManager:
             return fn(model, cfg)
 
     def _diarization_fallback(self, category: str, cfg: ModelConfig, error: Exception) -> ModelConfig | None:
-        """pyannote is gated on Hugging Face: when it cannot load (no token, terms not accepted,
-        offline), switch diarization to Resemblyzer for this process instead of failing every analysis."""
-        if category != "diarization" or cfg.engine != "pyannote":
+        """When a downloaded diarization model cannot load (offline; pyannote: no token or terms not
+        accepted), use Resemblyzer for this process instead of failing every analysis."""
+        if category != "diarization" or cfg.engine not in ("nemotron", "pyannote"):
             return None
         logger.warning(
-            "pyannote diarization (%s) failed to load, falling back to Resemblyzer: %s",
+            "%s diarization (%s) failed to load, falling back to Resemblyzer: %s",
+            cfg.engine,
             cfg.model,
             str(error).splitlines()[0][:200],
         )
@@ -485,6 +488,15 @@ class ModelManager:
 
             encoder = VoiceEncoder(device=device)
             return encoder
+        if cfg.engine == "nemotron":
+            import torch
+            from transformers import AutoModelForAudioFrameClassification, AutoProcessor
+
+            device = "cuda" if cfg.device == "cuda" and torch.cuda.is_available() else "cpu"
+            revision = NEMOTRON_REVISION if cfg.model == NEMOTRON_MODEL else None
+            processor = AutoProcessor.from_pretrained(cfg.model, revision=revision)
+            model = AutoModelForAudioFrameClassification.from_pretrained(cfg.model, revision=revision)
+            return {"processor": processor, "model": model.to(device).eval()}
         if cfg.engine == "pyannote":
             try:
                 from pyannote.audio import Pipeline

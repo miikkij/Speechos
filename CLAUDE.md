@@ -28,7 +28,7 @@ Speechos is a local-first speech analysis and synthesis platform. It records spe
 - **STT**: faster-whisper (primary), Vosk (lightweight CPU)
 - **TTS**: Kokoro (quality), Piper (speed), Orpheus 3B (emotion)
 - **Emotion**: emotion2vec+ (speech emotion recognition)
-- **Analysis**: PyAnnote (diarization), Silero VAD, librosa
+- **Analysis**: Nemotron 3 Diarization (pyannote/Resemblyzer selectable), Silero VAD, librosa
 - **GPU**: PyTorch + CUDA when available, CPU fallback always provided
 
 ## Key Commands

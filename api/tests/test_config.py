@@ -108,32 +108,20 @@ def test_every_tier_defaults_to_finnish_piper():
         assert tier["stt"]["engine"] == "faster-whisper", name  # multilingual everywhere
 
 
-@pytest.mark.parametrize("tier", ["gpu-12gb", "gpu-24gb", "gpu-32gb", "hybrid-12gb-gpu", "hybrid-32gb-gpu"])
-def test_big_gpu_tiers_use_pyannote_with_hf_token(monkeypatch, tier):
+@pytest.mark.parametrize(
+    ("tier", "device"), [("cpu-8gb", "cpu"), ("cpu-32gb", "cpu"), ("gpu-4gb", "cuda"), ("hybrid-24gb-gpu", "cuda")]
+)
+def test_speaker_detection_is_on_by_default(monkeypatch, tier, device):
     fake_hw(monkeypatch, 64, 24)
     monkeypatch.setenv("SPEECHOS_TIER", tier)
-    monkeypatch.setattr(config_mod.importlib.util, "find_spec", lambda name: object())
-    assert load_config().diarization.engine == "resemblyzer"  # no HF_TOKEN yet
-
-    monkeypatch.setenv("HF_TOKEN", "hf_test")
-    cfg = load_config()
-    assert cfg.diarization.engine == "pyannote"
-    assert cfg.diarization.model == "pyannote/speaker-diarization-community-1"
+    diarization = load_config().diarization
+    assert (diarization.engine, diarization.device) == ("nemotron", device)
 
 
-def test_pyannote_needs_package_too(monkeypatch):
-    fake_hw(monkeypatch, 64, 24)
-    monkeypatch.setenv("SPEECHOS_TIER", "gpu-24gb")
-    monkeypatch.setenv("HF_TOKEN", "hf_test")
-    monkeypatch.setattr(config_mod.importlib.util, "find_spec", lambda name: None)
-    assert load_config().diarization.engine == "resemblyzer"
-
-
-@pytest.mark.parametrize("tier", ["cpu-8gb", "gpu-8gb", "hybrid-8gb-gpu"])
-def test_small_tiers_have_no_diarization(monkeypatch, tier):
-    fake_hw(monkeypatch, 8, None)
+@pytest.mark.parametrize("tier", ["cpu-2gb", "cpu-4gb"])
+def test_smallest_tiers_have_no_diarization(monkeypatch, tier):
+    fake_hw(monkeypatch, 4, None)
     monkeypatch.setenv("SPEECHOS_TIER", tier)
-    monkeypatch.setenv("HF_TOKEN", "hf_test")
     assert load_config().diarization is None
 
 

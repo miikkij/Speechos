@@ -22,7 +22,7 @@ services:
       - SPEECHOS_PORT=36300
       - SPEECHOS_MODEL_DIR=/models
       - SPEECHOS_RECORDINGS_DIR=/recordings
-      # Gated pyannote community-1 diarization on GPU >= 12 GB tiers
+      # Only for gated models such as pyannote community-1
       - HF_TOKEN=${HF_TOKEN:-}
       # Auto-detect hardware, or override:
       # - SPEECHOS_TIER=gpu-32gb

@@ -13,6 +13,8 @@ logger = logging.getLogger(__name__)
 _SILENCE_RMS = 1e-4
 # Diarization windows quieter than −50 dBFS (after volume normalization) are treated as non-speech
 _VOICED_RMS = 10 ** (-50 / 20)
+# Resemblyzer: mean similarity of 3 s windows above which a recording has one speaker
+_ONE_SPEAKER_SIMILARITY = 0.74
 
 
 def _dynamic_range_db(rms: np.ndarray) -> float:
@@ -192,6 +194,7 @@ def run_diarization(
     """Run speaker diarization.
 
     Dispatches on the configured engine name (falls back to sniffing the model type):
+    - nemotron: NVIDIA Nemotron-3-Diarization, end-to-end (default)
     - pyannote Pipeline: end-to-end neural diarization (3.x and 4.x / community-1)
     - sortformer: NVIDIA NeMo end-to-end diarization
     - speechbrain: speaker embeddings + spectral clustering
@@ -199,6 +202,8 @@ def run_diarization(
     """
     model_type = type(diarization_model).__name__
 
+    if engine == "nemotron":
+        return _run_diarization_nemotron(audio, sr, diarization_model)
     if engine == "pyannote" or (engine is None and hasattr(diarization_model, "instantiate")):
         return _run_diarization_pyannote(audio, sr, diarization_model)
     if engine == "sortformer" or (engine is None and hasattr(diarization_model, "diarize")):
@@ -206,6 +211,53 @@ def run_diarization(
     if engine == "speechbrain" or (engine is None and model_type in ("SpeakerRecognition", "EncoderClassifier")):
         return _run_diarization_speechbrain(audio, sr, diarization_model)
     return _run_diarization_resemblyzer(audio, sr, diarization_model)
+
+
+# Pauses shorter than this inside one speaker's turn do not split it; blips shorter than the second are dropped
+_TURN_GAP_S = 0.3
+_MIN_TURN_S = 0.1
+
+
+def _run_diarization_nemotron(
+    audio: np.ndarray, sr: int, loaded: dict[str, Any]
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Run NVIDIA Nemotron-3-Diarization. The model chunks long recordings itself."""
+    import torch
+
+    processor, model = loaded["processor"], loaded["model"]
+    inputs = processor(audio, sampling_rate=sr).to(model.device, dtype=model.dtype)
+    with torch.inference_mode():
+        logits = model(**inputs).logits
+    turns = processor.extract_speaker_dict(logits, inputs.attention_mask)[0]
+    return _turns_to_segments([(t["Start"], t["End"], int(t["Speaker"])) for t in turns])
+
+
+def _turns_to_segments(
+    turns: list[tuple[float, float, int]],
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Join each speaker's turns over short pauses, drop blips, and total the speaking time."""
+    joined: list[list[Any]] = []
+    last: dict[int, list[Any]] = {}
+    for start, end, speaker in sorted(turns):
+        previous = last.get(speaker)
+        if previous is not None and start - previous[1] <= _TURN_GAP_S:
+            previous[1] = max(previous[1], end)
+            continue
+        last[speaker] = [start, end, speaker]
+        joined.append(last[speaker])
+
+    segments = [
+        {"speaker": f"SPEAKER_{spk}", "start": round(s, 3), "end": round(e, 3), "duration": round(e - s, 3)}
+        for s, e, spk in joined
+        if e - s >= _MIN_TURN_S
+    ]
+    totals: dict[str, float] = {}
+    for seg in segments:
+        totals[seg["speaker"]] = totals.get(seg["speaker"], 0.0) + seg["duration"]
+    return segments, {
+        "num_speakers": len(totals),
+        "speakers": {spk: round(t, 3) for spk, t in sorted(totals.items())},
+    }
 
 
 def _run_diarization_pyannote(
@@ -456,15 +508,26 @@ def _run_diarization_resemblyzer(
     # Extract embeddings for all chunks
     embeddings = np.array([diarization_model.embed_utterance(c) for c in chunks])
 
-    # Check if all embeddings are from the same speaker:
-    # If mean pairwise cosine similarity is very high, it's a single speaker
+    # One speaker or several? 1.5 s windows are too noisy to tell (one voice was split into 2–6 speakers),
+    # so decide on 3 s windows. On four test clips the mean similarity was 0.79–0.89 for one speaker and
+    # 0.67 for several.
+    long_windows = [
+        w for i in range(0, len(wav) - 48_000 + 1, 24_000)
+        if float(np.sqrt(np.mean(np.square(w := wav[i:i + 48_000])))) > _VOICED_RMS
+    ]
+    if len(long_windows) >= 2:
+        long_sim = cosine_similarity(np.array([diarization_model.embed_utterance(w) for w in long_windows]))
+        one_speaker = long_sim[~np.eye(len(long_sim), dtype=bool)].mean() > _ONE_SPEAKER_SIMILARITY
+    else:
+        one_speaker = False
+
     sim_matrix = cosine_similarity(embeddings)
     # Exclude diagonal (self-similarity = 1.0)
     n = len(sim_matrix)
     mask = ~np.eye(n, dtype=bool)
     mean_sim = sim_matrix[mask].mean()
 
-    if mean_sim > 0.82:
+    if one_speaker or mean_sim > 0.82:
         # Single speaker — high embedding similarity across all segments
         return [
             {"speaker": "SPEAKER_0", "start": 0.0, "end": round(duration, 3), "duration": round(duration, 3)}

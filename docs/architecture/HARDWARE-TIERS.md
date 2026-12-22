@@ -43,26 +43,28 @@ Forcing `SPEECHOS_COMPUTE_MODE=cpu` on a GPU machine selects a CPU tier and make
 |---|---|---|---|---|---|
 | **cpu-2gb** | tiny int8 (cpu) | Piper fi_FI-harri-medium | — | — | Silero |
 | **cpu-4gb** | tiny int8 (cpu) | Piper fi_FI-harri-medium | — | — | Silero |
-| **cpu-8gb** | base int8 (cpu) | Piper fi_FI-harri-medium | — | — | Silero |
-| **cpu-16gb** | small int8 (cpu) | Piper fi_FI-harri-medium (+ `tts_fast`) | — | — | Silero |
-| **cpu-32gb** | medium int8 (cpu) | Piper fi_FI-harri-medium | — | — | Silero |
-| **gpu-4gb** | small float16 (cuda) | Piper fi_FI-harri-medium | — | — | Silero |
-| **gpu-8gb** | turbo float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec base (cuda) | — | Silero |
-| **gpu-12gb** | large-v3 int8_float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec base (cuda) | pyannote† | Silero |
-| **gpu-24gb** | large-v3 float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec+ large (cuda) | pyannote† | Silero |
-| **gpu-32gb** | large-v3 float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec+ large (cuda) | pyannote† | Silero |
-| **hybrid-4gb-gpu** | small float16 (cuda) | Piper fi_FI-harri-medium | — | — | Silero |
-| **hybrid-8gb-gpu** | turbo float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec base (cuda) | — | Silero |
-| **hybrid-12gb-gpu** | large-v3 int8_float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec base (cuda) | pyannote† | Silero |
-| **hybrid-24gb-gpu** | large-v3 float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec+ large (cuda) | pyannote† | Silero |
-| **hybrid-32gb-gpu** | large-v3 float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec+ large (cuda) | pyannote† | Silero |
+| **cpu-8gb** | base int8 (cpu) | Piper fi_FI-harri-medium | — | Nemotron 3 (cpu) | Silero |
+| **cpu-16gb** | small int8 (cpu) | Piper fi_FI-harri-medium (+ `tts_fast`) | — | Nemotron 3 (cpu) | Silero |
+| **cpu-32gb** | medium int8 (cpu) | Piper fi_FI-harri-medium | — | Nemotron 3 (cpu) | Silero |
+| **gpu-4gb** | small float16 (cuda) | Piper fi_FI-harri-medium | — | Nemotron 3 (cuda) | Silero |
+| **gpu-8gb** | turbo float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec base (cuda) | Nemotron 3 (cuda) | Silero |
+| **gpu-12gb** | large-v3 int8_float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec base (cuda) | Nemotron 3 (cuda) | Silero |
+| **gpu-24gb** | large-v3 float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec+ large (cuda) | Nemotron 3 (cuda) | Silero |
+| **gpu-32gb** | large-v3 float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec+ large (cuda) | Nemotron 3 (cuda) | Silero |
+| **hybrid-4gb-gpu** | small float16 (cuda) | Piper fi_FI-harri-medium | — | Nemotron 3 (cuda) | Silero |
+| **hybrid-8gb-gpu** | turbo float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec base (cuda) | Nemotron 3 (cuda) | Silero |
+| **hybrid-12gb-gpu** | large-v3 int8_float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec base (cuda) | Nemotron 3 (cuda) | Silero |
+| **hybrid-24gb-gpu** | large-v3 float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec+ large (cuda) | Nemotron 3 (cuda) | Silero |
+| **hybrid-32gb-gpu** | large-v3 float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec+ large (cuda) | Nemotron 3 (cuda) | Silero |
 
 Piper and Silero always run on the CPU. emotion2vec models are
 `iic/emotion2vec_base_finetuned` and `iic/emotion2vec_plus_large` (FunASR).
 
-† **pyannote `pyannote/speaker-diarization-community-1`** (cuda) when `HF_TOKEN` is set
-*and* `pyannote.audio` is installed (`uv sync --extra gpu`; accept the model's terms on
-HuggingFace first). Otherwise **Resemblyzer** d-vector clustering (cuda if available).
+**Nemotron 3** is `nvidia/Nemotron-3-Diarization` (transformers, not gated, up to 8 speakers).
+Measured on an RTX 4090: one hour of audio in about 12 s with 0.9 GB of VRAM; on a desktop CPU one
+minute of audio takes about 8 s. If it cannot load, **Resemblyzer** d-vector clustering is used until
+the next restart. `pyannote/speaker-diarization-community-1` stays selectable: it needs `HF_TOKEN`,
+accepted terms on Hugging Face and `uv sync --extra gpu`.
 
 cpu-2gb used Vosk before; the bundled Vosk model is English-only, so it now uses Whisper
 tiny. Vosk remains selectable (`SPEECHOS_STT_ENGINE=vosk`).
@@ -114,7 +116,7 @@ SPEECHOS_RECORDINGS_DIR=/recordings
 SPEECHOS_CORS_ORIGINS=http://localhost:36301,http://localhost
 SPEECHOS_MODEL_LOADING=eager
 SPEECHOS_CONFIG=/path/to/config.yaml
-HF_TOKEN=hf_...                       # enables pyannote community-1 on GPU >= 12 GB tiers
+HF_TOKEN=hf_...                       # only for gated models, e.g. pyannote community-1
 ```
 
 Env vars win over `config.yaml`, which wins over tier defaults. Runtime changes through

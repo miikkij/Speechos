@@ -1,4 +1,4 @@
-"""Graceful degradation: gated pyannote → Resemblyzer, and loudness stats that ignore digital silence."""
+"""Graceful degradation: Nemotron or gated pyannote → Resemblyzer, and loudness stats that ignore digital silence."""
 
 from __future__ import annotations
 
@@ -13,19 +13,22 @@ SR = 16_000
 
 
 def _fake_diarization_loader(cfg: ModelConfig) -> str:
-    if cfg.engine == "pyannote":
-        raise RuntimeError("403 Client Error: Cannot access gated repo pyannote/speaker-diarization-community-1")
+    if cfg.engine != "resemblyzer":
+        raise RuntimeError("403 Client Error: Cannot access gated repo")
     return f"{cfg.engine}-encoder"
 
 
-def test_gated_pyannote_falls_back_to_resemblyzer(manager: ModelManager, monkeypatch: pytest.MonkeyPatch):
-    pyannote = ModelConfig(engine="pyannote", model="pyannote/speaker-diarization-community-1", device="cpu")
-    manager.config.diarization = pyannote
+@pytest.mark.parametrize("engine", ["nemotron", "pyannote"])
+def test_unavailable_diarization_falls_back_to_resemblyzer(
+    manager: ModelManager, monkeypatch: pytest.MonkeyPatch, engine: str
+):
+    wanted = ModelConfig(engine=engine, model="some/model", device="cpu")
+    manager.config.diarization = wanted
     monkeypatch.setattr(manager, "_load_diarization", _fake_diarization_loader)
 
-    model, engine = manager.run_sync("diarization", pyannote, lambda m, c: (m, c.engine))
+    model, used = manager.run_sync("diarization", wanted, lambda m, c: (m, c.engine))
 
-    assert (model, engine) == ("resemblyzer-encoder", "resemblyzer")
+    assert (model, used) == ("resemblyzer-encoder", "resemblyzer")
     # The switch sticks, so /api/system/model-options reports what is really used
     assert manager.config.diarization is not None
     assert manager.config.diarization.engine == "resemblyzer"
@@ -87,3 +90,14 @@ def test_dynamic_range_ignores_digital_silence():
 
     # A 5× amplitude ramp is ~14 dB; exact zeros used to push this past 150 dB
     assert 5 < energy["dynamic_range_db"] < 30
+
+
+def test_turns_are_joined_over_pauses_and_blips_dropped():
+    from src.analysis import _turns_to_segments
+
+    segments, summary = _turns_to_segments([(0, 1, 0), (1.2, 2, 0), (1.5, 1.55, 1), (3, 4, 1), (3.5, 5, 0)])
+
+    assert [(s["speaker"], s["start"], s["end"]) for s in segments] == [
+        ("SPEAKER_0", 0, 2), ("SPEAKER_1", 3, 4), ("SPEAKER_0", 3.5, 5),  # overlapping speech is kept
+    ]
+    assert summary == {"num_speakers": 2, "speakers": {"SPEAKER_0": 3.5, "SPEAKER_1": 1.0}}

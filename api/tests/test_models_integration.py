@@ -89,3 +89,18 @@ def test_english_voice_variant(real_manager):
     assert cfg.model == "en_US-lessac-medium"
     inp = SynthesisInput(text="Good morning.", voice=None, speed=1.0, language="en")
     assert len(real_manager.run_sync(key, cfg, lambda tts, c: synthesize_wav(tts, c, inp))) > 10_000
+
+
+def test_one_voice_is_one_speaker(real_manager):
+    """One voice used to be reported as up to six speakers."""
+    from src.analysis import run_diarization
+
+    text = FI_TEXT + " Kokous alkaa kello yhdeksän. Lopuksi sovimme aikataulusta ja tehtävistä."
+    audio = _synth_fi(real_manager, text)
+    for engine, model in (("nemotron", "nvidia/Nemotron-3-Diarization"), ("resemblyzer", "dvector")):
+        cfg = ModelConfig(engine=engine, model=model, device="cpu")
+        real_manager.unload("diarization")
+        _, summary = real_manager.run_sync(
+            "diarization", cfg, lambda m, c: run_diarization(audio, 16_000, m, engine=c.engine)
+        )
+        assert summary["num_speakers"] == 1, (engine, summary)

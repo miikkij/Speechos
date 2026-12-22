@@ -61,11 +61,11 @@ tier: auto
 #   device: cuda
 
 # diarization:
-#   engine: pyannote            # pyannote | sortformer | speechbrain | resemblyzer
-#   model: pyannote/speaker-diarization-community-1   # 4.0, gated: needs HF_TOKEN
-#   device: cuda
-#   # Default on GPU >= 12 GB tiers when HF_TOKEN is set and pyannote.audio is
-#   # installed (uv sync --extra gpu); Resemblyzer otherwise.
+#   engine: nemotron            # nemotron | pyannote | sortformer | speechbrain | resemblyzer
+#   model: nvidia/Nemotron-3-Diarization   # default from cpu-8gb and gpu-4gb up
+#   device: cuda                # cpu also works (about 8 s per minute of audio)
+#   # pyannote/speaker-diarization-community-1 is gated: needs HF_TOKEN and `uv sync --extra gpu`.
+#   # If nemotron or pyannote cannot load, Resemblyzer is used instead.
 
 # vad:
 #   engine: silero
