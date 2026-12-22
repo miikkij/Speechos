@@ -74,7 +74,7 @@ def create_app(app_config: AppConfig | None = None, models: ModelManager | None 
         expose_headers=["X-Processing-Time", "X-TTS-Engine", "X-TTS-Model"],
     )
 
-    from src.routers import analyze, health, recordings, synthesize, system, transcribe
+    from src.routers import analyze, health, live, recordings, synthesize, system, transcribe
 
     app.include_router(health.router)
     app.include_router(transcribe.router, prefix="/api")
@@ -82,6 +82,7 @@ def create_app(app_config: AppConfig | None = None, models: ModelManager | None 
     app.include_router(analyze.router, prefix="/api")
     app.include_router(recordings.router, prefix="/api")
     app.include_router(system.router, prefix="/api")
+    app.include_router(live.router, prefix="/ws")
     return app
 
 
