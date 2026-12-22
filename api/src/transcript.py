@@ -16,6 +16,9 @@ _MIN_FLIP_S = 0.4
 # A word outside every speaker turn takes the nearest turn within this distance
 _NEAR_TURN_S = 1.0
 _SENTENCE_END = (".", "?", "!", "…")
+# Whisper stretches the first word after a pause back over the pause, so it can land on the previous
+# speaker. This many words or fewer between a sentence end and a speaker change belong to the new speaker
+_MAX_EARLY_WORDS = 2
 
 
 def _speaker_at(start: float, end: float, turns: list[dict[str, Any]]) -> str | None:
@@ -45,6 +48,36 @@ def _smooth(words: list[dict[str, Any]], speakers: list[str | None]) -> list[str
     return out
 
 
+def _ends_sentence(word: dict[str, Any]) -> bool:
+    return word["word"].rstrip().endswith(_SENTENCE_END)
+
+
+def _fix_early_words(words: list[dict[str, Any]], speakers: list[str | None]) -> list[str | None]:
+    """Move the first words of a sentence to the speaker who says the rest of it."""
+    out = list(speakers)
+    for i in range(1, len(out)):
+        if out[i] == out[i - 1] or _ends_sentence(words[i - 1]):
+            continue
+        first = i - 1
+        while first > 0 and out[first - 1] == out[i - 1] and not _ends_sentence(words[first - 1]):
+            first -= 1
+        after_sentence = first > 0 and _ends_sentence(words[first - 1])
+        if after_sentence and i - first <= _MAX_EARLY_WORDS:
+            out[first:i] = [out[i]] * (i - first)
+    return out
+
+
+def _join_punctuation(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Attach a "word" that is only punctuation to the word before it."""
+    out: list[dict[str, Any]] = []
+    for word in words:
+        if out and not any(c.isalnum() for c in word["word"]):
+            out[-1] = {**out[-1], "word": out[-1]["word"] + word["word"].strip()}
+        else:
+            out.append(word)
+    return out
+
+
 def _line(words: list[dict[str, Any]], speaker: str | None) -> dict[str, Any]:
     return {
         "start": words[0]["start"],
@@ -55,12 +88,14 @@ def _line(words: list[dict[str, Any]], speaker: str | None) -> dict[str, Any]:
 
 
 def _split_segment(words: list[dict[str, Any]], turns: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    words = _join_punctuation(words)
     speakers = _smooth(words, [_speaker_at(w["start"], w["end"], turns) for w in words])
+    speakers = _fix_early_words(words, speakers)
     lines: list[dict[str, Any]] = []
     current: list[dict[str, Any]] = []
     for i, word in enumerate(words):
         if current:
-            ended = current[-1]["word"].rstrip().endswith(_SENTENCE_END)
+            ended = _ends_sentence(current[-1])
             long_enough = current[-1]["end"] - current[0]["start"] >= SENTENCE_BREAK_S
             if speakers[i] != speakers[i - 1] or (ended and long_enough):
                 lines.append(_line(current, speakers[i - 1]))

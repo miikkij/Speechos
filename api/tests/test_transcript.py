@@ -59,3 +59,21 @@ def test_text_only_engine_gives_one_line():
 def test_reassign_keeps_edited_text():
     lines = [{"start": 0, "end": 1, "text": "korjattu", "speaker": "OLD"}]
     assert reassign_speakers(lines, [turn("NEW", 0, 1)]) == [{**lines[0], "speaker": "NEW"}]
+
+
+def test_first_word_stretched_over_a_pause_goes_to_the_new_speaker():
+    ws = words((0, 1, " Kiitos."), (1, 2, " Mukava"), (2, 2.4, " tavata"), (2.4, 3, " teidät."))
+    lines = build_lines({"segments": [seg(ws)]}, [turn("A", 0, 1.8), turn("B", 1.9, 3)])
+    assert [(x["speaker"], x["text"]) for x in lines] == [("A", "Kiitos."), ("B", "Mukava tavata teidät.")]
+
+
+def test_interruption_in_the_middle_of_a_sentence_stays_where_it_is():
+    ws = words((0, 0.5, " Selvä."), (0.5, 1, " Minä"), (1, 1.5, " luulin"), (1.5, 2, " että"), (2, 2.6, " Niin."))
+    lines = build_lines({"segments": [seg(ws)]}, [turn("A", 0, 2), turn("B", 2, 2.6)])
+    assert [(x["speaker"], x["text"]) for x in lines] == [("A", "Selvä. Minä luulin että"), ("B", "Niin.")]
+
+
+def test_lone_punctuation_stays_with_the_word_before_it():
+    ws = words((0, 1, " energiaa"), (1, 1.1, " ."), (1.1, 2, " Hei"))
+    lines = build_lines({"segments": [seg(ws)]}, [turn("A", 0, 1), turn("B", 1, 2)])
+    assert [(x["speaker"], x["text"]) for x in lines] == [("A", "energiaa."), ("B", "Hei")]
