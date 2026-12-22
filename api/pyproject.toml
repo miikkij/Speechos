@@ -25,7 +25,7 @@ dependencies = [
     "pandas>=3.0.1",
     "funasr>=1.3.1",
     "kokoro>=0.3.0",
-    "transformers>=4.40.0,<5.0.0",
+    "transformers>=5.27.1",
     "opensmile>=2.6.0",
     "httpx>=0.27.0",
     # Finnish text normalization for TTS input (src/engines_fi/text_norm_fi.py)
@@ -56,19 +56,13 @@ bench = [
     "librosa>=0.10.0",
 ]
 
-# Qwen3-ASR (transformers backend). qwen-asr pins transformers==4.57.6 (= core lock) and pulls
-# gradio, which lifts starlette to 1.x inside this extra only.
-bench-qwen = [
-    "qwen-asr>=0.0.6",
-]
-
 # Finnish TTS bench: edge-tts (cloud reference voices) + UTMOSv2 naturalness predictor (git, pinned).
 bench-tts = [
     "edge-tts>=7.2.0",
     "utmosv2",  # git source pinned in [tool.uv.sources] (not on PyPI)
 ]
 # Runtime deps of the Chatterbox code bundled in Finnish-NLP/Chatterbox-Finnish (src/engines_fi).
-# The PyPI chatterbox-tts package pins torch==2.6 / transformers==5.2 and cannot share this lock.
+# The PyPI chatterbox-tts package pins torch==2.6 / transformers==5.2 (and is retired) and cannot share this lock.
 # diffusers<0.31: the bundled S3Gen decoder imports diffusers.models.lora.LoRACompatibleLinear.
 tts-fi = [
     "resemble-perth>=1.0.1",

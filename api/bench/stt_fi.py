@@ -11,7 +11,7 @@ Models (see MODELS below; anything else is passed to faster-whisper as an alias/
   - large-v3, large-v3-turbo, medium      faster-whisper (CTranslate2)
   - fi-whisper-v3                         Finnish-NLP/whisper-large-finnish-v3 converted to CT2 float16
   - parakeet-tdt-0.6b-v3                  NVIDIA NeMo, run in the isolated bench/nemo uv project
-  - qwen3-asr-1.7b                        Qwen3-ASR via qwen-asr (transformers backend, extra bench-qwen)
+  - qwen3-asr-1.7b                        Qwen3-ASR, run in the isolated bench/qwen uv project
 
 Metrics: WER/CER (jiwer) on normalized text (lowercase, punctuation stripped, ä/ö/å kept);
 RTF = processing time / audio duration; per-clip latency median + p95; cold = first clip.
@@ -19,7 +19,7 @@ Every result row records the exact model + dataset revision.
 
 Run (from api/):
   uv run --extra bench python bench/stt_fi.py --models large-v3 --datasets fleurs --n 100
-  uv run --extra bench --extra bench-qwen python bench/stt_fi.py \
+  uv run --extra bench python bench/stt_fi.py \
       --models large-v3 large-v3-turbo fi-whisper-v3 parakeet-tdt-0.6b-v3 qwen3-asr-1.7b \
       --datasets fleurs voxpopuli --n 100 --tag n100
   uv run --extra bench python bench/stt_fi.py --models large-v3 --datasets voxpopuli-short --n 300
@@ -282,43 +282,10 @@ class FasterWhisperBackend:
         del self.model
 
 
-class QwenAsrBackend:
-    def __init__(self, key: str, spec: dict, args) -> None:
-        import torch
-        from huggingface_hub import snapshot_download
+class WorkerBackend:
+    """Runs bench/<project>/worker.py in that directory's isolated uv environment (subprocess)."""
 
-        try:
-            from qwen_asr import Qwen3ASRModel
-        except ImportError as e:
-            raise ImportError("qwen-asr missing — run with: uv run --extra bench --extra bench-qwen") from e
-        path = snapshot_download(spec["repo"], revision=spec["revision"])
-        self.model = Qwen3ASRModel.from_pretrained(
-            path, dtype=torch.bfloat16, device_map=f"{args.device}:0" if args.device == "cuda" else "cpu",
-            max_inference_batch_size=1, max_new_tokens=256,
-        )
-        self.revision = f"{spec['repo']}@{spec['revision']}"
-        self.device = args.device
-
-    def transcribe_all(self, clips: list[np.ndarray]) -> tuple[list[str], list[float]]:
-        import torch
-
-        hyps, times = [], []
-        for i, audio in enumerate(clips):
-            t0 = time.perf_counter()
-            res = self.model.transcribe(audio=(audio, SR), language="Finnish")
-            if self.device == "cuda":
-                torch.cuda.synchronize()
-            times.append(time.perf_counter() - t0)
-            hyps.append(res[0].text)
-            _progress(i, len(clips))
-        return hyps, times
-
-    def close(self) -> None:
-        del self.model
-
-
-class NemoWorkerBackend:
-    """Runs bench/nemo/worker.py in the isolated bench/nemo uv environment (subprocess)."""
+    project = ""
 
     def __init__(self, key: str, spec: dict, args) -> None:
         self.spec = spec
@@ -330,15 +297,15 @@ class NemoWorkerBackend:
             npz = Path(td) / "clips.npz"
             out = Path(td) / "hyps.json"
             np.savez(npz, **{f"audio_{i}": a for i, a in enumerate(clips)})
-            cmd = ["uv", "run", "--project", str(BENCH_DIR / "nemo"), "python",
-                   str(BENCH_DIR / "nemo" / "worker.py"), "--model", self.spec["repo"],
+            cmd = ["uv", "run", "--project", str(BENCH_DIR / self.project), "python",
+                   str(BENCH_DIR / self.project / "worker.py"), "--model", self.spec["repo"],
                    "--revision", self.spec["revision"], "--clips", str(npz), "--out", str(out),
                    "--device", self.device]
-            print(f"    [nemo] {' '.join(cmd[:6])} ... ({len(clips)} clips)", flush=True)
+            print(f"    [{self.project}] {' '.join(cmd[:6])} ... ({len(clips)} clips)", flush=True)
             proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
             if proc.returncode != 0 or not out.exists():
                 tail = "\n".join((proc.stderr or "").splitlines()[-20:])
-                raise RuntimeError(f"NeMo worker failed (exit {proc.returncode}):\n{tail}")
+                raise RuntimeError(f"{self.project} worker failed (exit {proc.returncode}):\n{tail}")
             data = json.loads(out.read_text(encoding="utf-8"))
         return data["hyps"], data["times"]
 
@@ -346,7 +313,15 @@ class NemoWorkerBackend:
         pass
 
 
-BACKENDS = {"faster-whisper": FasterWhisperBackend, "qwen-asr": QwenAsrBackend, "nemo": NemoWorkerBackend}
+class NemoWorkerBackend(WorkerBackend):
+    project = "nemo"
+
+
+class QwenWorkerBackend(WorkerBackend):
+    project = "qwen"
+
+
+BACKENDS = {"faster-whisper": FasterWhisperBackend, "qwen-asr": QwenWorkerBackend, "nemo": NemoWorkerBackend}
 
 
 def _progress(i: int, n: int) -> None:

@@ -7,7 +7,7 @@ Yhteenveto ja suositukset: [`docs/plans/2026-10-public/report-b.md`](../../docs/
 | Tiedosto | Mitä |
 |---|---|
 | `stt_fi.py` | STT: WER / CER / RTF / latenssi, useita malleja × datasetit, revisiot tuloksiin |
-| `nemo/` | Erillinen uv-projekti NeMo-workerille (Parakeet) — ks. alla miksi |
+| `nemo/`, `qwen/` | Erilliset uv-projektit NeMo- (Parakeet) ja Qwen3-ASR-workereille — ks. alla miksi |
 | `tts_fi.py` | TTS: round-trip CER/WER ≥ 3 seedillä, vakaus (sd), RTF, TTFA, UTMOS, lisenssi |
 | `tts_engines.py` | TTS-moottorien adapterit (Piper, eSpeak, edge-tts, MMS, Chatterbox ML/Finnish, CSM) |
 | `utmos.py` | UTMOS22-strong + UTMOSv2 -luonnollisuusennusteet |
@@ -24,26 +24,24 @@ ajon paketit pois ympäristöstä.
 
 ```bash
 cd api
-uv sync --extra bench --extra bench-qwen --extra bench-tts --extra tts-fi
-# NeMo (Parakeet) asentuu omaan ympäristöönsä ensimmäisellä ajolla: uv run --project bench/nemo …
+uv sync --extra bench --extra bench-tts --extra tts-fi
+# NeMo (Parakeet) ja Qwen3-ASR asentuvat omiin ympäristöihinsä ensimmäisellä ajolla: uv run --project bench/nemo …
 ```
 
 | Extra | Sisältö |
 |---|---|
 | `bench` | jiwer, datasets, soundfile, librosa, torchcodec (CPU) |
-| `bench-qwen` | `qwen-asr` (pinnaa transformers==4.57.6 = ydinlukko; tuo gradion → starlette 1.x vain tässä extrassa) |
 | `bench-tts` | edge-tts, UTMOSv2 (git, pinnattu `[tool.uv.sources]`:ssa) |
 | `tts-fi` | Chatterbox-Finnishin mukana tulevan Chatterbox-koodin ajonaikaiset riippuvuudet |
 
-**Miksi NeMo ei ole extra:** jokainen `nemo-toolkit`-julkaisu on ristiriidassa ydinlukon kanssa
-(2.4–2.6: transformers~=4.53; 2.7: setuptools>=79 vs. ydin `setuptools<75`; 3.0: transformers 5.x).
-`bench/nemo/` on oma uv-projekti (nemo-toolkit 3.0.0, torch 2.10 cu128), jota `stt_fi.py` kutsuu
-aliprosessina; klipit välitetään npz:nä.
+**Miksi NeMo ja Qwen eivät ole extroja:** ne ovat ristiriidassa ydinlukon kanssa (ydin tarvitsee transformers 5:n
+puhujantunnistukseen; `qwen-asr` pinnaa transformers==4.57.6 ja NeMo 2.7 vaatii setuptools>=79, ydin `setuptools<75`; NeMo 3.x:ää ei ole kokeiltu ytimen kanssa).
+`bench/nemo/` ja `bench/qwen/` ovat omia uv-projekteja, joita `stt_fi.py` kutsuu aliprosesseina; klipit välitetään npz:nä.
 
 **Miksi ei PyPI:n `chatterbox-tts`:** se pinnaa torch==2.6 ja transformers==5.2. Sekä perus-Chatterbox
 Multilingual että Chatterbox-Finnish ajetaan Chatterbox-Finnish-repon mukana tulevalla koodilla
 (`src/chatterbox_`, MIT). T3 rakennetaan eager-attentionilla, koska alignment-analysaattori tarvitsee
-`output_attentions`-tiedon ja transformers 4.57 ei enää putoa automaattisesti SDPA:sta eageriin.
+`output_attentions`-tiedon ja transformers ≥ 4.47 ei enää putoa automaattisesti SDPA:sta eageriin.
 
 ### Mallit ja polut (ei ladata worktreehen uudelleen)
 
@@ -77,7 +75,7 @@ python -c "from huggingface_hub import snapshot_download as s; s('Finnish-NLP/Ch
 
 ```bash
 # Iterointi: kaikki mallit, kolme datasettiä, n=100
-uv run --extra bench --extra bench-qwen --extra bench-tts --extra tts-fi python bench/stt_fi.py \
+uv run --extra bench --extra bench-tts --extra tts-fi python bench/stt_fi.py \
   --models large-v3 large-v3-turbo fi-whisper-v3 parakeet-tdt-0.6b-v3 qwen3-asr-1.7b \
   --datasets fleurs voxpopuli voxpopuli-short --n 100 --tag n100
 
@@ -94,7 +92,7 @@ uv run python bench/stt_fi.py --render bench/results/stt_fi_results_n100.json
 | `large-v3`, `large-v3-turbo`, `medium` | faster-whisper (CT2) | MIT |
 | `fi-whisper-v3` | Finnish-NLP/whisper-large-finnish-v3 → CT2 float16 | Apache-2.0 |
 | `parakeet-tdt-0.6b-v3` | NeMo 3.0, aliprosessi `bench/nemo/` | CC-BY-4.0 |
-| `qwen3-asr-1.7b` | qwen-asr, transformers-tausta, bf16 | Apache-2.0 |
+| `qwen3-asr-1.7b` | qwen-asr, aliprosessi `bench/qwen/`, bf16 | Apache-2.0 |
 
 ### Datasetit (raportoidaan aina erikseen)
 - **`fleurs`** — google/fleurs fi_fi test (luettu puhe). HF:n parquet-konversio pinnattuna; sama
@@ -131,7 +129,7 @@ Round-trip: lause → TTS → STT-tuomari (faster-whisper large-v3, pinnattu) �
 ajetaan samoilla 38 lauseella (30 vanhaa + 8 lyhyttä keskusteluvuoroa) **vähintään kolmella seedillä**.
 
 ```bash
-uv run --extra bench --extra bench-qwen --extra bench-tts --extra tts-fi python bench/tts_fi.py \
+uv run --extra bench --extra bench-tts --extra tts-fi python bench/tts_fi.py \
   --engines piper-fi espeak-fi edge-noora edge-harri mms-tts-fin chatterbox-finnish-ref \
             chatterbox-finnish-preset chatterbox-finnish-nat-ref chatterbox-ml-ref chatterbox-ml-preset \
   --seeds 0 1 2 --tag v2 --save-audio bench/listen

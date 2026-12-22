@@ -1,0 +1,28 @@
+# Isolated uv project for Qwen3-ASR — used only by bench/stt_fi.py as a subprocess worker.
+#
+# Why not an extra in api/pyproject.toml: qwen-asr pins transformers==4.57.6, the core needs transformers 5
+# (Nemotron-3-Diarization). stt_fi.py calls:
+#   uv run --project bench/qwen python bench/qwen/worker.py --clips <npz> --out <json>
+[project]
+name = "speechos-bench-qwen"
+version = "0.1.0"
+description = "Qwen3-ASR worker for the Speechos Finnish STT benchmark"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "qwen-asr==0.0.6",
+    "torch==2.11.0",
+    "torchaudio==2.11.0",
+    "numpy",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchaudio = { index = "pytorch-cu128" }
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
