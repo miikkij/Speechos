@@ -79,6 +79,11 @@ MODELS: dict[str, dict] = {
     "fi-whisper-v3": {"backend": "faster-whisper", "path": "whisper-ct2/whisper-large-finnish-v3-ct2-f16",
                       "repo": "Finnish-NLP/whisper-large-finnish-v3",
                       "revision": "b23deb0b3855c829ffe04cb1c6709757ff16d49c", "license": "Apache-2.0"},
+    # Dialect fine-tune of large-v3 ("timestamps" branch). Convert it once with:
+    #   uv run python -c "from src.finnish_whisper import *; ensure_converted(DIALECTS, '../models')"
+    "fi-dialects": {"backend": "faster-whisper", "path": "whisper-ct2/whisper-large-v3-fi-dialects-ts-ct2-f16",
+                    "repo": "GAIK-project/whisper-large-v3-fi-dialects",
+                    "revision": "2474141660438de4fa97dcab004bc41ed2986d68", "license": "Apache-2.0"},
     "parakeet-tdt-0.6b-v3": {"backend": "nemo", "repo": "nvidia/parakeet-tdt-0.6b-v3",
                              "revision": "541d1f99c6b0c3cd0b11a95167540bb8edefd82b", "license": "CC-BY-4.0"},
     "qwen3-asr-1.7b": {"backend": "qwen-asr", "repo": "Qwen/Qwen3-ASR-1.7B",
@@ -94,6 +99,7 @@ TRAIN_OVERLAP: dict[tuple[str, str], str] = {
     ("fi-whisper-v3", "voxpopuli-short"): "LEAK: VoxPopuli-fi train+val+test in training data",
     ("fi-whisper-v3", "fleurs"): "in-domain: FLEURS-fi train split in training data (test clean)",
     ("fi-whisper-v3", "commonvoice"): "in-domain: CV11-fi train+validation in training data",
+    ("fi-dialects", "skn-dialects"): "in-domain: SKN train split in training data (test municipalities clean)",
     ("parakeet-tdt-0.6b-v3", "voxpopuli"): "possible: Granary/MOSEL pseudo-labels VoxPopuli audio",
     ("parakeet-tdt-0.6b-v3", "voxpopuli-short"): "possible: Granary/MOSEL pseudo-labels VoxPopuli audio",
 }
@@ -104,6 +110,10 @@ DATASETS = {
                "revision": "168de341b3db6859a9bac1c50a2ef5e3b47647e0", "license": "CC-BY-4.0"},
     "voxpopuli": {"repo": "facebook/voxpopuli", "config": "fi",
                   "revision": "db0a600a0776f910769e9dc1fdd7f218e8f78a45", "license": "CC0-1.0"},
+    # Dialect interviews from the 1960s-70s (Kotus: Suomen kielen näytteitä), 10 test municipalities.
+    # The reference is standard Finnish, so dialect word forms count as errors.
+    "skn-dialects": {"repo": "GAIK-project/skn-finnish-dialects-asr", "file": "data/test-00000-of-00001.parquet",
+                     "revision": "54fdfe8365f980ba7d854e1da8d0fe861cd1dfc1", "license": "CC-BY-4.0"},
 }
 
 
@@ -128,7 +138,7 @@ def _parquet_split(name: str, split: str):
     from huggingface_hub import hf_hub_download
 
     spec = DATASETS[name]
-    path = hf_hub_download(spec["repo"], f"{spec['config']}/{split}/0000.parquet",
+    path = hf_hub_download(spec["repo"], spec.get("file") or f"{spec['config']}/{split}/0000.parquet",
                            repo_type="dataset", revision=spec["revision"])
     ds = load_dataset("parquet", data_files=path, split="train")
     return ds.cast_column("audio", Audio(decode=False))
@@ -145,6 +155,12 @@ def load_fleurs(n: int, seed: int, split: str = "test") -> list[tuple[np.ndarray
         if ref:
             out.append((_decode_bytes_16k(s["audio"]["bytes"]), ref))
     return out
+
+
+def load_skn_dialects(n: int, seed: int) -> list[tuple[np.ndarray, str]]:
+    ds = _parquet_split("skn-dialects", "test")
+    ds = ds.shuffle(seed=seed).select(range(min(n, len(ds))))
+    return [(_decode_bytes_16k(s["audio"]["bytes"]), s["text_normalized"].strip()) for s in ds]
 
 
 def load_voxpopuli(n: int, seed: int, splits: tuple[str, ...] = ("test",),
@@ -224,6 +240,8 @@ def load_commonvoice_local(
 def load_dataset_clips(name: str, args) -> list[tuple[np.ndarray, str]]:
     if name == "fleurs":
         return load_fleurs(args.n, args.seed)
+    if name == "skn-dialects":
+        return load_skn_dialects(args.n, args.seed)
     if name == "voxpopuli":
         return load_voxpopuli(args.n, args.seed)
     if name == "voxpopuli-short":
@@ -238,8 +256,8 @@ def load_dataset_clips(name: str, args) -> list[tuple[np.ndarray, str]]:
 def dataset_revision(name: str, args) -> str:
     if name.startswith("voxpopuli"):
         return f"{DATASETS['voxpopuli']['repo']}@{DATASETS['voxpopuli']['revision']}"
-    if name == "fleurs":
-        return f"{DATASETS['fleurs']['repo']}@{DATASETS['fleurs']['revision']}"
+    if name in ("fleurs", "skn-dialects"):
+        return f"{DATASETS[name]['repo']}@{DATASETS[name]['revision']}"
     if name == "commonvoice":
         return f"local:{args.cv_path}/{args.cv_tsv}" if args.cv_path else args.cv_hf_name
     return "?"
@@ -454,7 +472,7 @@ def main() -> None:
     ap.add_argument("--models", nargs="+", default=["large-v3"],
                     help=f"keys {list(MODELS)} or any faster-whisper alias/repo/path")
     ap.add_argument("--datasets", nargs="+", default=["fleurs"],
-                    choices=["fleurs", "voxpopuli", "voxpopuli-short", "commonvoice"])
+                    choices=["fleurs", "voxpopuli", "voxpopuli-short", "commonvoice", "skn-dialects"])
     ap.add_argument("--n", type=int, default=100, help="clips per dataset (100 iterate / 300 lock)")
     ap.add_argument("--seed", type=int, default=1234)
     ap.add_argument("--device", default="cuda", choices=["cuda", "cpu"])

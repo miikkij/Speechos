@@ -148,6 +148,9 @@ def synthesize_wav(tts: Any, cfg: ModelConfig, inp: SynthesisInput) -> bytes:
         audio, sample_rate = tts.synthesize(text)
         return _wav_bytes(_to_int16(audio), sample_rate)
 
+    if engine == "supertonic":
+        return _supertonic(tts, inp)
+
     if engine == "kokoro":
         # KPipeline yields (graphemes, phonemes, audio_tensor)
         voice = inp.voice or "af_heart"
@@ -239,6 +242,34 @@ def synthesize_wav(tts: Any, cfg: ModelConfig, inp: SynthesisInput) -> bytes:
         return _espeak(tts, inp)
 
     raise HTTPException(500, f"Unknown TTS engine: {engine}")
+
+
+_SUPERTONIC_DEFAULT_VOICE = "F1"
+
+
+def _supertonic(tts: Any, inp: SynthesisInput) -> bytes:
+    from supertonic.config import AVAILABLE_LANGUAGES, DEFAULT_SPEED, MAX_SPEED, MIN_SPEED
+
+    # "na" lets the model work the language out from the text
+    lang = base_language(inp.language) or "na"
+    if lang not in AVAILABLE_LANGUAGES:
+        raise UnsupportedLanguageError(f"Supertonic cannot speak '{inp.language}'.")
+    voice = inp.voice or _SUPERTONIC_DEFAULT_VOICE
+    if voice not in tts.voice_style_names:
+        choices = ", ".join(tts.voice_style_names)
+        raise HTTPException(400, f"Unknown Supertonic voice '{voice}'. Choose one of {choices}.")
+
+    text = inp.text
+    # The engine refuses the whole text because of one emoji or rare symbol: leave those out instead
+    _, unsupported = tts.model.text_processor.validate_text(text)
+    for char in unsupported:
+        text = text.replace(char, " ")
+    if not text.strip():
+        raise HTTPException(400, "The text has nothing that can be read aloud.")
+
+    speed = min(MAX_SPEED, max(MIN_SPEED, DEFAULT_SPEED * inp.speed))
+    audio, _duration = tts.synthesize(text, voice_style=tts.get_voice_style(voice), lang=lang, speed=speed)
+    return _wav_bytes(_to_int16(audio), tts.sample_rate)
 
 
 def _espeak(tts: dict[str, Any], inp: SynthesisInput) -> bytes:

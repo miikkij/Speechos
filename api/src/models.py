@@ -17,6 +17,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, TypeVar
 
+from src import finnish_whisper
 from src.config import NEMOTRON_MODEL, AppConfig, ModelConfig
 from src.lang import (
     UnsupportedLanguageError,
@@ -196,8 +197,10 @@ class ModelManager:
     def _load_stt(self, cfg: ModelConfig) -> Any:
         if cfg.engine == "faster-whisper":
             from faster_whisper import WhisperModel
+
+            finnish = finnish_whisper.MODELS.get(cfg.model)
             return WhisperModel(
-                cfg.model,
+                str(finnish_whisper.ensure_converted(finnish, self.model_dir)) if finnish else cfg.model,
                 device=cfg.device,
                 compute_type=cfg.compute_type or "int8",
                 download_root=str(self.model_dir / "whisper"),
@@ -276,6 +279,12 @@ class ModelManager:
             # cfg.model: "sample" (the model repo's Finnish reference voice), a path to a Finnish
             # reference WAV, or "" for the built-in voice
             return ChatterboxFinnish.load(self.model_dir, device=cfg.device, ref_wav=cfg.model or None)
+        if cfg.engine == "supertonic":
+            from supertonic import TTS
+
+            # The package pins the model revision itself. Runs on the CPU.
+            model = cfg.model or "supertonic-3"
+            return TTS(model=model, model_dir=self.model_dir / model)
         if cfg.engine == "kokoro":
             try:
                 from kokoro import KPipeline

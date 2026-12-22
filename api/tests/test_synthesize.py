@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import io
+import sys
+import types
 from dataclasses import replace
 
 import pytest
@@ -143,3 +145,54 @@ def test_docker_engine_is_proxied(client, app_config, monkeypatch):
     r = synth(client, language="fi")
     assert r.status_code == 200
     assert seen == {"engine": "xtts", "text": "Hyvää huomenta", "language": "fi"}
+
+
+class FakeSupertonic:
+    sample_rate = 44_100
+    voice_style_names = ["F1", "M1"]
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict]] = []
+        self.model = self
+        self.text_processor = self
+
+    def validate_text(self, text: str) -> tuple[bool, list[str]]:
+        bad = sorted({c for c in text if ord(c) > 0xFFFF})
+        return not bad, bad
+
+    def get_voice_style(self, name: str) -> str:
+        return name
+
+    def synthesize(self, text: str, **kwargs):
+        import numpy as np
+
+        self.calls.append((text, kwargs))
+        return np.zeros((1, 4410), dtype=np.float32), np.array([0.1])
+
+
+@pytest.fixture
+def supertonic(app_config, manager, monkeypatch) -> FakeSupertonic:
+    config = types.ModuleType("supertonic.config")
+    config.AVAILABLE_LANGUAGES = ["en", "fi", "na"]
+    config.DEFAULT_SPEED, config.MIN_SPEED, config.MAX_SPEED = 1.05, 0.7, 2.0
+    monkeypatch.setitem(sys.modules, "supertonic", types.ModuleType("supertonic"))
+    monkeypatch.setitem(sys.modules, "supertonic.config", config)
+    fake = FakeSupertonic()
+    app_config.tts = ModelConfig(engine="supertonic", model="supertonic-3")
+    monkeypatch.setattr(manager, "_load_tts", lambda cfg: fake)
+    return fake
+
+
+def test_supertonic_voice_language_and_speed(client, supertonic):
+    assert synth(client, text="Hei 👋 maailma", language="fi", voice="M1", speed=4).status_code == 200
+
+    text, kwargs = supertonic.calls[0]
+    assert "👋" not in text and "maailma" in text  # one emoji must not stop the whole text
+    assert kwargs == {"voice_style": "M1", "lang": "fi", "speed": 2.0}
+
+
+def test_supertonic_clear_errors(client, supertonic):
+    assert "cannot speak 'xh'" in synth(client, language="xh").json()["detail"]
+    assert "Unknown Supertonic voice" in synth(client, voice="nobody").json()["detail"]
+    assert synth(client, text="👋").status_code == 400
+    assert supertonic.calls == []

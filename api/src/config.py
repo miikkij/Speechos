@@ -12,6 +12,8 @@ from typing import Any
 import psutil
 import yaml
 
+from src import finnish_whisper
+
 logger = logging.getLogger(__name__)
 
 
@@ -341,31 +343,19 @@ def load_config(config_path: str | None = None) -> AppConfig:
     return cfg
 
 
-# Finnish-NLP/whisper-large-finnish-v3 converted to CTranslate2 float16 (see api/bench/README.md).
-# FLEURS-fi n=300: WER 6.2 % vs 7.5 % for large-v3 at the same speed; Finnish only.
-FINNISH_WHISPER_DIR = "whisper-large-finnish-v3-ct2-f16"
-_REPO_ROOT = Path(__file__).resolve().parents[2]
-
-
-def finnish_whisper_candidates(model_dir: str) -> list[Path]:
-    return [
-        Path(model_dir) / "whisper-ct2" / FINNISH_WHISPER_DIR,
-        _REPO_ROOT / "models" / "whisper-ct2" / FINNISH_WHISPER_DIR,
-    ]
-
-
 def _auto_finnish_stt(cfg: AppConfig) -> None:
     """Use the Finnish Whisper for language=fi on tiers that already run large-v3 on the GPU,
     when the converted model is on disk. Other languages keep using ``stt``."""
     stt = cfg.stt
     if stt is None or stt.engine != "faster-whisper" or stt.device != "cuda" or stt.model != "large-v3":
         return
-    for path in finnish_whisper_candidates(cfg.model_dir):
-        if (path / "model.bin").is_file():
-            cfg.stt_fi = ModelConfig(
-                engine="faster-whisper", model=str(path), device="cuda", compute_type=stt.compute_type
-            )
-            return
+    if finnish_whisper.find_converted(finnish_whisper.STANDARD, cfg.model_dir):
+        cfg.stt_fi = ModelConfig(
+            engine="faster-whisper",
+            model=finnish_whisper.STANDARD.repo,
+            device="cuda",
+            compute_type=stt.compute_type,
+        )
 
 
 def _apply_yaml_overrides(cfg: AppConfig, yaml_cfg: dict[str, Any]) -> None:

@@ -7,7 +7,9 @@ import logging
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from src.config import MODEL_SLOTS, ComputeMode, ModelConfig
+from src import finnish_whisper
+from src.config import MODEL_SLOTS, TIER_CONFIGS, ComputeMode, ModelConfig
+from src.downloads import is_downloaded
 from src.server import get_config, get_models
 
 logger = logging.getLogger(__name__)
@@ -44,6 +46,12 @@ MODEL_OPTIONS = {
         {"engine": "wav2vec2-stt", "model": "facebook/wav2vec2-base-960h", "label": "Wav2Vec 2.0 Base (95M)"},
         {"engine": "wav2vec2-stt", "model": "facebook/wav2vec2-large-960h", "label": "Wav2Vec 2.0 Large (317M)"},
     ],
+    # Used instead of "stt" when the spoken language is Finnish
+    "stt_fi": [
+        {"engine": "none", "model": "none", "label": "Same model as other languages"},
+        {"engine": "faster-whisper", "model": finnish_whisper.STANDARD.repo, "label": "Finnish Whisper Large v3 (standard Finnish)"},
+        {"engine": "faster-whisper", "model": finnish_whisper.DIALECTS.repo, "label": "Finnish Dialects Whisper Large v3 (spoken Finnish and dialects)"},
+    ],
     "tts": [
         # ── Native engines (run in-process) ─────────────────
         # Piper — ultra-fast CPU ONNX
@@ -57,6 +65,9 @@ MODEL_OPTIONS = {
         # Piper — Finnish voices (rhasspy/piper-voices)
         {"engine": "piper", "model": "fi_FI-harri-medium", "label": "Piper: Harri Finnish Medium (fi, fast, CPU)"},
         {"engine": "piper", "model": "fi_FI-harri-low", "label": "Piper: Harri Finnish Low (fi, fastest)"},
+        # Supertonic 3 — 31 languages, 10 voices, 44.1 kHz, CPU (code MIT, model OpenRAIL-M)
+        {"engine": "supertonic", "model": "supertonic-3", "label": "Supertonic 3 (fi + 30 langs, 10 voices, CPU)",
+         "voices": ["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"]},
         # Kokoro — #1 TTS Arena, 82M params
         {"engine": "kokoro", "model": "default", "label": "Kokoro 82M (best quality/size, CPU+GPU)"},
         # Kitten TTS — 15M ultra-tiny CPU model (new 2026)
@@ -201,6 +212,8 @@ def _check_engine_installed(engine: str) -> bool:
             import silero_vad  # noqa: F401
         elif engine == "piper":
             import piper  # noqa: F401
+        elif engine == "supertonic":
+            import supertonic  # noqa: F401
         elif engine == "kokoro":
             import kokoro  # noqa: F401
         elif engine == "chatterbox":
@@ -251,7 +264,12 @@ async def model_options():
     options_with_status: dict[str, list[dict]] = {}
     for category, opts in MODEL_OPTIONS.items():
         options_with_status[category] = [
-            {**opt, "installed": _is_engine_installed(opt["engine"])}
+            {
+                **opt,
+                "installed": _is_engine_installed(opt["engine"]),
+                # False: choosing it starts a download on first use. None: not known.
+                "downloaded": is_downloaded(opt["engine"], opt["model"], config.model_dir),
+            }
             for opt in opts
         ]
 
@@ -290,9 +308,12 @@ async def switch_model(req: SwitchModelRequest):
     # their own device, and piper/kitten/espeak stay on CPU).
     GPU_CAPABLE_TTS = {"chatterbox", "chatterbox-fi", "kokoro", "bark", "orpheus"}
     if config.hardware.gpu_available and config.hardware.mode != ComputeMode.CPU:
-        if req.category in ("stt", "emotion", "diarization"):
+        if req.category in ("stt", "stt_fi", "emotion", "diarization"):
             device = "cuda"
-            compute_type = "float16"
+            # Smaller GPUs use int8_float16 so that large-v3 fits
+            tier_stt = TIER_CONFIGS[config.hardware.tier].get("stt") or {}
+            on_gpu = tier_stt.get("device") == "cuda"
+            compute_type = (tier_stt.get("compute_type") if on_gpu else None) or "float16"
         elif req.category.startswith("tts") and req.engine in GPU_CAPABLE_TTS:
             device = "cuda"
 
@@ -300,7 +321,7 @@ async def switch_model(req: SwitchModelRequest):
         engine=req.engine,
         model=req.model,
         device=device,
-        compute_type=compute_type if req.category == "stt" else None,
+        compute_type=compute_type if req.category in ("stt", "stt_fi") else None,
     )
 
     # Unload old model if loaded

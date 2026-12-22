@@ -108,6 +108,35 @@ class PiperEngine:
         self.voice = None
 
 
+class SupertonicEngine:
+    """Supertonic 3 on the CPU, called like the API does (speed 1.05 is the package's normal pace)."""
+
+    def __init__(self, cfg, key: str, voice: str) -> None:
+        import importlib.metadata as md
+
+        from supertonic.config import get_model_revision
+        self.voice = voice
+        self.model_dir = Path(cfg.api_models) / "supertonic-3"
+        self.info = EngineInfo(
+            key, license="code MIT, model OpenRAIL-M",
+            revision=f"supertonic {md.version('supertonic')}, Supertone/supertonic-3@{get_model_revision('supertonic-3')}",
+            params={"voice": voice, "total_steps": 8, "speed": 1.05}, notes="noise from numpy's global generator")
+
+    def load(self) -> None:
+        from supertonic import TTS
+        self.tts = TTS(model="supertonic-3", model_dir=self.model_dir)
+        self.style = self.tts.get_voice_style(self.voice)
+
+    def synth(self, text: str, seed: int) -> tuple[np.ndarray, int, float]:
+        seed_everything(seed)
+        t0 = time.perf_counter()
+        audio, _ = self.tts.synthesize(text, voice_style=self.style, lang="fi")
+        return np.asarray(audio, dtype=np.float32).squeeze(), self.tts.sample_rate, time.perf_counter() - t0
+
+    def close(self) -> None:
+        self.tts = None
+
+
 class EspeakEngine:
     def __init__(self, cfg) -> None:
         self.info = EngineInfo("espeak-fi", license="GPL-3.0", revision=_espeak_version())
@@ -366,6 +395,8 @@ def build_engine(key: str, cfg):
     ref = cfg.ref_wav
     if key == "piper-fi":
         return PiperEngine(cfg)
+    if key.startswith("supertonic-"):
+        return SupertonicEngine(cfg, key, key.removeprefix("supertonic-").upper())
     if key == "espeak-fi":
         return EspeakEngine(cfg)
     if key == "edge-noora":
@@ -397,7 +428,7 @@ def build_engine(key: str, cfg):
     raise ValueError(f"Unknown TTS engine: {key}")
 
 
-ENGINE_KEYS = ["piper-fi", "espeak-fi", "edge-noora", "edge-harri", "chatterbox-ml-preset", "chatterbox-ml-ref",
+ENGINE_KEYS = ["piper-fi", *(f"supertonic-{sex}{n}" for sex in "fm" for n in range(1, 6)), "espeak-fi", "edge-noora", "edge-harri", "chatterbox-ml-preset", "chatterbox-ml-ref",
                "chatterbox-finnish-ref", "chatterbox-finnish-ref-graph", "chatterbox-finnish-ref-graph-bf16",
                "chatterbox-finnish-preset", "chatterbox-finnish-nat-ref", "mms-tts-fin",
                "csm-fin", "zipvoice-suomi"]

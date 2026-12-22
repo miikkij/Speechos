@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from src.config import ComputeMode, ModelConfig
 
@@ -115,3 +116,33 @@ def test_switch_model_disable_and_bad_category(client, app_config):
     assert app_config.stt is None
     r = client.post("/api/system/switch-model", json={"category": "nope", "engine": "x", "model": "y"})
     assert r.status_code == 400
+
+
+def test_model_options_say_what_is_on_disk(client, app_config, tmp_path):
+    app_config.model_dir = str(tmp_path)
+    (tmp_path / "piper").mkdir()
+    (tmp_path / "piper" / "fi_FI-harri-medium.onnx").write_bytes(b"x")
+
+    options = client.get("/api/system/model-options").json()["options"]
+
+    downloaded = {o["model"]: o["downloaded"] for group in options.values() for o in group}
+    assert downloaded["fi_FI-harri-medium"] is True
+    assert downloaded["fi_FI-harri-low"] is False
+    assert downloaded["supertonic-3"] is False
+    assert downloaded["dvector"] is True  # ships with the package
+    assert downloaded["xtts_v2"] is None  # Docker engine: cannot be told from here
+    assert next(o for o in options["tts"] if o["engine"] == "supertonic")["voices"]
+
+
+@pytest.mark.parametrize(("tier", "compute_type"), [("gpu-12gb", "int8_float16"), ("gpu-24gb", "float16")])
+def test_finnish_model_can_be_chosen(client, app_config, tier, compute_type):
+    app_config.hardware.gpu_available = True
+    app_config.hardware.mode = ComputeMode.GPU
+    app_config.hardware.tier = tier
+    choice = {"category": "stt_fi", "engine": "faster-whisper", "model": "GAIK-project/whisper-large-v3-fi-dialects"}
+
+    assert client.post("/api/system/switch-model", json=choice).json()["device"] == "cuda"
+
+    assert app_config.stt_fi.compute_type == compute_type
+    current = client.get("/api/system/model-options").json()["current"]["stt_fi"]
+    assert current == {"engine": "faster-whisper", "model": choice["model"]}
