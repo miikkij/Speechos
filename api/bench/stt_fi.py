@@ -107,7 +107,7 @@ TRAIN_OVERLAP: dict[tuple[str, str], str] = {
 # HF parquet conversions (refs/convert/parquet) — pinned commits.
 DATASETS = {
     "fleurs": {"repo": "google/fleurs", "config": "fi_fi",
-               "revision": "168de341b3db6859a9bac1c50a2ef5e3b47647e0", "license": "CC-BY-4.0"},
+               "revision": "d5f215a493cfee7cb1c6cf53fca907904cd02f61", "license": "CC-BY-4.0"},
     "voxpopuli": {"repo": "facebook/voxpopuli", "config": "fi",
                   "revision": "db0a600a0776f910769e9dc1fdd7f218e8f78a45", "license": "CC0-1.0"},
     # Dialect interviews from the 1960s-70s (Kotus: Suomen kielen näytteitä), 10 test municipalities.
