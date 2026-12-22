@@ -1,0 +1,61 @@
+"""Transcript lines: split at speaker changes and long sentences, using word timestamps."""
+
+from __future__ import annotations
+
+from src.transcript import build_lines, reassign_speakers
+
+
+def words(*items: tuple[float, float, str]) -> list[dict]:
+    return [{"start": s, "end": e, "word": w} for s, e, w in items]
+
+
+def turn(speaker: str, start: float, end: float) -> dict:
+    return {"speaker": speaker, "start": start, "end": end}
+
+
+def seg(ws: list[dict]) -> dict:
+    return {"start": ws[0]["start"], "end": ws[-1]["end"], "text": "".join(w["word"] for w in ws).strip(), "words": ws}
+
+
+def test_one_segment_is_split_where_the_speaker_changes():
+    ws = words((0, 0.5, " Onko"), (0.5, 1, " selvä?"), (1.2, 1.6, " On,"), (1.6, 2.2, " kiitos."))
+    lines = build_lines({"segments": [seg(ws)]}, [turn("A", 0, 1.1), turn("B", 1.1, 2.5)])
+    assert [(x["speaker"], x["text"], x["start"], x["end"]) for x in lines] == [
+        ("A", "Onko selvä?", 0, 1), ("B", "On, kiitos.", 1.2, 2.2),
+    ]
+
+
+def test_long_segment_breaks_at_sentence_ends_only():
+    ws = words((0, 3, " Yksi"), (3, 6, " kaksi."), (6, 7, " Kolme."), (7, 8, " Neljä"))
+    lines = build_lines({"segments": [seg(ws)]}, [])
+    # "Kolme." ends a sentence too, but that line is only 1 s long
+    assert [x["text"] for x in lines] == ["Yksi kaksi.", "Kolme. Neljä"]
+    assert lines[0]["speaker"] is None
+
+
+def test_short_flip_inside_a_turn_is_ignored():
+    ws = words((0, 1, " a"), (1, 1.2, " b"), (1.2, 2, " c"))
+    lines = build_lines({"segments": [seg(ws)]}, [turn("A", 0, 1), turn("B", 1, 1.2), turn("A", 1.2, 2)])
+    assert [(x["speaker"], x["text"]) for x in lines] == [("A", "a b c")]
+
+
+def test_word_between_turns_takes_the_nearest_speaker():
+    ws = words((2.1, 2.3, " joo"))
+    assert build_lines({"segments": [seg(ws)]}, [turn("A", 0, 2), turn("B", 3, 4)])[0]["speaker"] == "A"
+    assert build_lines({"segments": [seg(words((9, 9.5, " joo")))]}, [turn("A", 0, 2)])[0]["speaker"] is None
+
+
+def test_segments_without_words_use_the_largest_overlap():
+    t = {"segments": [{"start": 0, "end": 4, "text": " Hei "}]}
+    assert build_lines(t, [turn("A", 0, 1), turn("B", 1, 4)]) == [{"start": 0, "end": 4, "text": "Hei", "speaker": "B"}]
+
+
+def test_text_only_engine_gives_one_line():
+    t = {"text": "pelkkä teksti", "segments": [], "duration": 3.5}
+    assert build_lines(t, [turn("A", 0, 3)]) == [{"start": 0.0, "end": 3.5, "text": "pelkkä teksti", "speaker": "A"}]
+    assert build_lines({"text": "", "segments": []}, []) == []
+
+
+def test_reassign_keeps_edited_text():
+    lines = [{"start": 0, "end": 1, "text": "korjattu", "speaker": "OLD"}]
+    assert reassign_speakers(lines, [turn("NEW", 0, 1)]) == [{**lines[0], "speaker": "NEW"}]

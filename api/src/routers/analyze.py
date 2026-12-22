@@ -7,6 +7,7 @@ import logging
 import time
 from typing import Any
 
+import numpy as np
 from fastapi import APIRouter, File, UploadFile
 
 from src.analysis import detect_speech, extract_audio_features, predict_emotion, run_diarization
@@ -28,9 +29,13 @@ async def analyze(file: UploadFile = File(...)):
     always returned; emotion, diarization and VAD only when a model is configured.
     The model-backed parts run concurrently, each under its own model lock.
     """
+    data = await read_audio_upload(file, get_config())
+    return await run_analysis(await decode_for_model(data))
+
+
+async def run_analysis(audio: np.ndarray) -> dict[str, Any]:
+    """Voice analysis of 16 kHz mono audio with whatever models are configured."""
     config = get_config()
-    data = await read_audio_upload(file, config)
-    audio = await decode_for_model(data)
     models = get_models()
 
     async def optional(category: str, fn: Any) -> tuple[Any, str | None]:
@@ -60,7 +65,9 @@ async def analyze(file: UploadFile = File(...)):
 
     if diar is not None:
         segments, summary = diar
-        result["diarization"] = {"segments": segments, "summary": summary}
+        # Read after the run: a gated or missing model may have been replaced by the fallback
+        engine = config.diarization.engine if config.diarization else None
+        result["diarization"] = {"segments": segments, "summary": summary, "engine": engine}
     else:
         result["diarization"] = {"segments": [], "summary": {"num_speakers": 0, "speakers": {}}}
         if diar_error:

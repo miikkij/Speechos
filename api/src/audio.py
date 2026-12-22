@@ -111,7 +111,7 @@ def to_wav_16k_mono(source: bytes | str | Path) -> tuple[bytes, float]:
 
 
 def validate_audio_file(data: bytes) -> bool:
-    """Check if bytes contain a valid audio file (WAV, FLAC, OGG, MP3, WebM)."""
+    """Check if bytes contain a valid audio file (WAV, FLAC, OGG, MP3, WebM, M4A)."""
     if len(data) < 12:
         return False
     # WAV: RIFF....WAVE
@@ -125,6 +125,9 @@ def validate_audio_file(data: bytes) -> bool:
         return True
     # WebM / Matroska (EBML header)
     if data[:4] == b"\x1a\x45\xdf\xa3":
+        return True
+    # MP4 / M4A / 3GP (ISO base media) — what Safari's MediaRecorder and phone voice memos produce
+    if data[4:8] == b"ftyp":
         return True
     # MP3 (frame sync)
     if data[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"):

@@ -35,10 +35,13 @@ async def transcribe(
     ``language`` is an ISO 639-1 code (e.g. ``fi``); omit it or send ``auto`` to
     let the model detect the language. Returns text, segments and the language.
     """
-    config = get_config()
-    data = await read_audio_upload(file, config)
+    data = await read_audio_upload(file, get_config())
     lang = parse_language(language)
-    audio = await decode_for_model(data)
+    return await run_transcription(await decode_for_model(data), lang)
+
+
+async def run_transcription(audio: np.ndarray, lang: str | None) -> dict[str, Any]:
+    """Transcribe 16 kHz mono audio with the configured model for ``lang``; HTTP 503 when there is none."""
     duration = len(audio) / TARGET_SAMPLE_RATE
 
     t0 = time.perf_counter()
@@ -64,11 +67,18 @@ def transcribe_array(stt: Any, cfg: ModelConfig, audio: np.ndarray, language: st
     engine = cfg.engine
 
     if engine == "faster-whisper":
-        segments, info = stt.transcribe(audio, language=language, beam_size=5, vad_filter=True)
-        result_segments = [
-            {"start": round(seg.start, 3), "end": round(seg.end, 3), "text": seg.text.strip()}
-            for seg in segments  # generator — decoding happens here
-        ]
+        segments, info = stt.transcribe(
+            audio, language=language, beam_size=5, vad_filter=True, word_timestamps=True
+        )
+        result_segments = []
+        for seg in segments:  # generator — decoding happens here
+            item: dict[str, Any] = {"start": round(seg.start, 3), "end": round(seg.end, 3), "text": seg.text.strip()}
+            # Word times let the transcript be split where the speaker changes (src/transcript.py)
+            if words := getattr(seg, "words", None):
+                item["words"] = [
+                    {"start": round(w.start, 3), "end": round(w.end, 3), "word": w.word} for w in words
+                ]
+            result_segments.append(item)
         return {
             "text": " ".join(s["text"] for s in result_segments),
             "segments": result_segments,
