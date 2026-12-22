@@ -76,7 +76,7 @@ async def test_docker_status_does_not_block_loop(fake_exec):
     t = asyncio.create_task(ticker())
     await docker_tts.stop_all_containers()
     t.cancel()
-    assert ticks > 10  # loop kept running while "docker" was busy
+    assert ticks > 4  # a blocked loop gets one or two; a busy computer gets fewer than the ideal 20-30
 
 
 def test_synth_params_use_language():

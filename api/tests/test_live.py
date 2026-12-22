@@ -57,6 +57,24 @@ def test_long_speech_has_no_gaps_or_repeats_and_a_bounded_window():
     assert max(speaker.windows) < 16
 
 
+def test_context_is_only_what_was_said_before_the_audio():
+    speaker, live = Speaker(), LiveTranscript()
+    seen: list[tuple[int, str]] = []
+
+    def recognize(audio: np.ndarray, context: str) -> list[Word]:
+        words = speaker(audio, context)
+        seen.append((int(words[0].text.removeprefix(" sana")), context))
+        return words
+
+    for second in range(40):
+        live.add(speaker.audio(second, 1))
+        live.step(recognize)
+    assert seen[5][1] == ""  # settled, but still in the audio
+    first, context = seen[-1]
+    assert first > 0
+    assert "".join(SENTENCE[:first]).endswith(context) and context.endswith(SENTENCE[first - 1])
+
+
 def test_slow_computer_catches_up():
     speaker, live = Speaker(), LiveTranscript()
     live.add(speaker.audio(0, 90))  # arrived during one slow step
@@ -83,8 +101,13 @@ class FakeLiveWhisper:
 
     def transcribe(self, audio, **kwargs):
         self.languages.append(kwargs["language"])
-        words = [SimpleNamespace(start=0.1, end=0.6, word=" hei"), SimpleNamespace(start=0.7, end=0.9, word=" maailma")]
-        return iter([SimpleNamespace(words=words)]), SimpleNamespace(language="fi", language_probability=1.0)
+        def segment(start: float, text: str, compression_ratio: float = 1.0) -> SimpleNamespace:
+            word = SimpleNamespace(start=start, end=start + 0.2, word=text)
+            return SimpleNamespace(words=[word], compression_ratio=compression_ratio)
+
+        # A new segment may start without a space; a segment that repeats itself is not speech
+        segments = [segment(0.1, " hei"), segment(0.4, "maailma"), segment(0.7, " ja ja ja", compression_ratio=9.0)]
+        return iter(segments), SimpleNamespace(language="fi", language_probability=1.0)
 
 
 def read_until_done(ws) -> list[dict]:

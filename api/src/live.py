@@ -20,6 +20,8 @@ MAX_WINDOW_S = 28.0
 TRIM_AFTER_S = 12.0
 # With nothing recognized for this long, only the last second is kept (a word may just be starting)
 SILENCE_S = 4.0
+# How much earlier text the recognizer gets as context, in characters
+CONTEXT_CHARS = 200
 
 
 @dataclass(frozen=True)
@@ -35,7 +37,7 @@ class Update:
     partial: str  # preview, replaces the previous one
 
 
-# (audio, text so far) → words with times in seconds from the start of the audio
+# (audio, text spoken before it) → words with times in seconds from the start of the audio
 Recognize = Callable[[np.ndarray, str], list[Word]]
 
 
@@ -52,6 +54,8 @@ class LiveTranscript:
         self._offset = 0.0  # time of the first sample of _audio
         self._settled_until = 0.0
         self._previous: list[Word] = []
+        self._settled: list[Word] = []  # settled words still in _audio
+        self._context = ""  # text spoken before _audio
 
     @property
     def seconds_waiting(self) -> float:
@@ -82,6 +86,7 @@ class LiveTranscript:
             newly, rest = words[:agreed], words[agreed:]
             committed += newly
             self.text += "".join(w.text for w in newly)
+            self._settled += newly
             if newly:
                 self._settled_until = newly[-1].end
             self._previous = rest
@@ -104,7 +109,7 @@ class LiveTranscript:
         if len(window) < SAMPLE_RATE * 0.2:
             return []
         found = [
-            Word(w.start + self._offset, w.end + self._offset, w.text) for w in recognize(window, self.text[-200:])
+            Word(w.start + self._offset, w.end + self._offset, w.text) for w in recognize(window, self._context)
         ]
         # Words before the settled point are context. Judge by the middle: edges move a little between steps.
         return [w for w in found if (w.start + w.end) / 2 > self._settled_until]
@@ -113,3 +118,7 @@ class LiveTranscript:
         samples = min(len(self._audio), max(0, round((time - self._offset) * SAMPLE_RATE)))
         self._audio = self._audio[samples:]
         self._offset += samples / SAMPLE_RATE
+        # Only words that left the audio: Whisper skips speech that it is told has been said already
+        gone = [w for w in self._settled if (w.start + w.end) / 2 <= self._offset]
+        self._settled = self._settled[len(gone) :]
+        self._context = (self._context + "".join(w.text for w in gone))[-CONTEXT_CHARS:]

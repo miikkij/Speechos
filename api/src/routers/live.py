@@ -28,6 +28,12 @@ router = APIRouter(tags=["transcription"])
 STEP_S = 1.0
 # More than this waiting means the sender is not a microphone, or the computer cannot keep up at all
 MAX_WAITING_S = 300.0
+# Fast speech stays under this many tokens a second. Without a limit, one pass that starts repeating itself
+# holds up the text for many seconds
+TOKENS_PER_S = 12
+MAX_TOKENS = 300  # Whisper has room for 448, including the context
+# Text that compresses better than this is the same phrase over and over, not speech (Whisper's own limit)
+MAX_COMPRESSION = 2.4
 
 
 def origin_allowed(ws: WebSocket, config: AppConfig) -> bool:
@@ -134,11 +140,20 @@ def _step(transcript: LiveTranscript, stt: Any, language: str | None, final: boo
             audio,
             language=language,
             beam_size=1,  # speed: the saved recording is transcribed again with full quality
+            temperature=0.0,  # no retries: the next pass is only a second away
+            max_new_tokens=min(MAX_TOKENS, 20 + round(TOKENS_PER_S * len(audio) / SAMPLE_RATE)),
             vad_filter=True,
             word_timestamps=True,
             condition_on_previous_text=False,
             initial_prompt=context or None,
         )
-        return [Word(w.start, w.end, w.word) for segment in segments for w in segment.words or []]
+        words: list[Word] = []
+        for segment in segments:
+            if segment.compression_ratio > MAX_COMPRESSION:
+                continue
+            for i, w in enumerate(segment.words or []):
+                # The first word of a segment may come without its space
+                words.append(Word(w.start, w.end, f" {w.word.lstrip()}" if i == 0 else w.word))
+        return words
 
     return transcript.step(recognize, final=final)
