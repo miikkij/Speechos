@@ -3,6 +3,51 @@
 All notable changes to Speechos are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Finnish interface.** The web UI speaks Finnish (default) and English. The language of the interface and the spoken
+  language are separate choices.
+- **Everything is saved with the recording**: name, transcript, analysis, speaker names and edits. Opening a recording
+  again does not run the models again, and search covers names and spoken words.
+- **Text while you speak**: a live draft appears during recording (`/ws/transcribe`). On by default with a GPU.
+- **Edit the transcript**: correct text, change the speaker of a line, delete lines, and restore the original.
+- **Name the speakers and recordings.**
+- **Add many files at once**; they are processed one after another.
+- **Supertonic 3** text-to-speech: ten voices, 31 languages including Finnish, runs on the CPU.
+  In the Finnish benchmark it gets 1.7–2.6 % of characters wrong, against 5.2 % for Piper. Piper stays the default.
+- **Finnish dialect model** (GAIK-project/whisper-large-v3-fi-dialects) as a choice for Finnish speech. Finnish Whisper
+  models are now downloaded and converted by the app when they are chosen.
+- The Models view shows which models are already on disk and which are downloaded on first use.
+
+### Changed
+
+- Speakers are told apart with NVIDIA Nemotron-3-Diarization (up to 8 speakers, no token needed). Resemblyzer is the
+  fallback. Transcripts are split where the speaker changes, word by word.
+- transformers 5, Next.js 16.5.3 and refreshed packages.
+- The speaking rate is shown only when there is a transcript; the earlier estimate was far too high for Finnish.
+- Finnish models are chosen by repository name in `stt_fi`.
+
+### Fixed
+
+- Leaving the Capture view stopped the recording and lost it. Recording now continues in every view, with a stop button
+  in the header, and a recording that cannot be saved can be retried or downloaded.
+- Errors are shown where they happen, with a way to try again, instead of being hidden.
+- Resemblyzer found several speakers in recordings with one speaker.
+- Text that Whisper invents after the speech, for example when a recording is slightly longer than 30 seconds, is left
+  out.
+- Mobile layout and contrast problems.
+
+### Security
+
+- Next.js and other web packages updated: `pnpm audit` reported 41 findings before and none after (December 2026).
+
+### Known limitations
+
+- With eight synthetic voices in one 98-second test clip, the default speaker model found six.
+- The live draft needs a Whisper model and is less accurate than the transcript made after stopping.
+
 ## [0.1.0] - 2026-10-16
 
 First release: a local-first speech workspace that records, transcribes, analyzes and synthesizes speech on your own

@@ -16,19 +16,19 @@ Speechos is a local-first speech analysis and synthesis platform. Record speech 
 ┌──────────────────────────────────────────────────────────────┐
 │ Web UI — Next.js 16 + React 19 + Tailwind (web/, pnpm, :36301)│
 │                                                              │
-│  /capture     record (MediaRecorder) · upload · recent       │
-│  /analyze     library · waveform + speaker/speech lanes ·    │
-│               seekable transcript · insights · export        │
+│  /capture     record · live text · upload many · recent      │
+│  /analyze     library + search · waveform + lanes · editable │
+│               transcript · named speakers · insights · export│
 │  /synthesize  voice cards · speed · result · history         │
 │  /models      hardware tier · model choice per category      │
-│  Header: language (fi / en / auto, localStorage) · status    │
+│  Header: recording in progress · status · UI language (fi/en)│
 └──────────────────────────────┬───────────────────────────────┘
-                               │ REST (JSON, multipart, audio/wav)
+                               │ REST (JSON, multipart, audio/wav) · WebSocket
 ┌──────────────────────────────▼───────────────────────────────┐
 │ API — FastAPI (api/, uv, :36300)            src/server.py     │
 │                                                              │
 │  routers/  transcribe · synthesize · analyze · recordings ·  │
-│            system · health                                   │
+│            live (WebSocket) · system · health                │
 │     │  async handlers: decode audio + run models in worker   │
 │     │  threads (asyncio.to_thread) — the event loop stays free│
 │     ▼                                                        │
@@ -41,8 +41,8 @@ Speechos is a local-first speech analysis and synthesis platform. Record speech 
 │     │                                                        │
 │     ├─ STT: faster-whisper (default), Vosk, WhisperX,        │
 │     │       Moonshine, NeMo, wav2vec2, Granite-Speech        │
-│     ├─ TTS: Piper (default, fi_FI-harri-medium), Kokoro,     │
-│     │       Kitten, Chatterbox, Bark, eSpeak-NG,             │
+│     ├─ TTS: Piper (default, fi_FI-harri-medium), Supertonic, │
+│     │       Kokoro, Kitten, Chatterbox, Bark, eSpeak-NG,     │
 │     │       Docker engines → src/docker_tts.py               │
 │     ├─ Emotion: emotion2vec+, transformers SER pipelines     │
 │     ├─ Diarization: Nemotron 3 (default), pyannote,          │
@@ -52,6 +52,9 @@ Speechos is a local-first speech analysis and synthesis platform. Record speech 
 │  src/config.py  tier detection + config.yaml + SPEECHOS_* env │
 │  src/audio.py   decode (soundfile / PyAV) → 16 kHz mono      │
 │  src/analysis.py librosa features, emotion, diarization, VAD │
+│  src/store.py    recordings: WAV + JSON with names and results│
+│  src/transcript.py words + speaker turns → transcript lines  │
+│  src/live.py     which words are settled while speaking      │
 └──────────────────────────────────────────────────────────────┘
         │ optional: docker compose (WSL2) for heavy TTS engines
         ▼
@@ -82,19 +85,37 @@ Every uploaded or recorded file is **re-encoded to 16 kHz mono 16-bit PCM WAV be
 is stored** (`to_wav_16k_mono`). The browser's container (Chrome/Firefox produce
 WebM/Opus, Safari MP4) is never trusted, so `recordings/*.wav` are always real WAV files.
 
+Next to each WAV, a JSON file with the same name keeps the title, speaker names, transcript, edited lines and
+analysis, so nothing has to be computed twice. Deleting a recording deletes both files.
+
+### Transcript lines
+
+`src/transcript.py` joins Whisper's word timestamps with the speaker turns. A segment is split where the speaker
+changes and, when it runs long, at sentence ends. Edited lines are stored separately: the original transcript can be
+restored, and a new analysis only updates the speakers of edited lines.
+
+### Live text
+
+While recording, the browser streams the microphone to `/ws/transcribe` in addition to recording it. The server
+transcribes the audio since the last settled word about once a second. A word is settled when two passes in a row agree
+on it; the rest is shown as a preview. The saved recording is transcribed again with full quality, so a problem with
+the live text never affects it. The socket checks the page's origin, because browsers do not apply CORS to WebSockets.
+
 ### Languages
 
 | Engine | `language` handling |
 |---|---|
 | faster-whisper / WhisperX | passed through; `None` = auto-detect (response has detected `language`) |
 | Piper | if the configured voice speaks another language, the request language's voice is loaded as a separate cached model (`fi` → `fi_FI-harri-medium`, `en` → `en_US-lessac-medium`, also `sv`, `de`) |
+| Supertonic | 31 languages incl. Finnish and English; others → 400 |
 | Kokoro | one `KPipeline` per lang code (en, en-gb, es, fr, hi, it, pt, ja, zh); Finnish → **400** with a pointer to Piper |
 | Kitten, Parler | English only; other languages → 400 |
 | Chatterbox | Multilingual: `language_id`; English model: non-English → 400 |
 | eSpeak-NG | language selects the eSpeak voice |
 | XTTS (Docker) | `language_id` |
 
-The UI sends the selected language with every transcribe and synthesize call (default `fi`).
+The UI sends the spoken language with every transcribe and synthesize call (default `fi`). The language of the interface
+itself is a separate choice.
 
 ---
 
@@ -124,6 +145,11 @@ Speechos/
 │   │   ├── models.py           # ModelManager (loaders, cache, locks)
 │   │   ├── audio.py            # decode / resample / WAV encode
 │   │   ├── analysis.py         # features, emotion, diarization, VAD
+│   │   ├── store.py            # saved recordings: WAV + JSON
+│   │   ├── transcript.py       # words + speakers → lines
+│   │   ├── live.py             # live text, no I/O
+│   │   ├── finnish_whisper.py  # download + CTranslate2 conversion
+│   │   ├── downloads.py        # which models are on disk
 │   │   ├── docker_tts.py       # async docker compose control + HTTP proxy
 │   │   └── routers/            # HTTP endpoints
 │   ├── tests/                  # pytest (no GPU, no model downloads)
@@ -147,12 +173,17 @@ Speechos/
 | POST | `/api/transcribe` | multipart `file`, optional `language` (`fi`, `en`, `auto`) | `{text, segments[{start,end,text}], language, language_probability, duration, processing_time}` |
 | POST | `/api/synthesize` | JSON `{text, language?, speed? (0.25–4), voice?, slot? (default\|fast\|expressive\|clone)}` | `audio/wav` (mono 16-bit) |
 | POST | `/api/analyze` | multipart `file` | `{features, emotions[], primary_emotion?, diarization{segments,summary}, speech{segments,speech_seconds,speech_ratio}?, *_available, processing_time}` |
-| GET | `/api/recordings` | — | `{recordings[{id, filename, size_bytes, duration, created_at}]}` |
-| POST | `/api/recordings` | multipart `file` (any supported format) | stored 16 kHz mono WAV metadata |
+| GET | `/api/recordings` | `?q=` searches names and transcripts | `{recordings[{id, filename, title, size_bytes, duration, created_at, language, has_transcript, has_analysis, snippet}]}` |
+| POST | `/api/recordings` | multipart `file` (any supported format), optional `source` (`upload`, `microphone`) | the stored recording |
+| GET | `/api/recordings/{id}` | — | list fields + `{transcription, analysis, speaker_names, lines[{start,end,text,speaker}], lines_edited}` |
+| PATCH | `/api/recordings/{id}` | JSON `{title?, speaker_names?, lines?}` (`lines: null` restores the original) | the updated recording |
+| POST | `/api/recordings/{id}/transcribe` | optional form `language` | the recording with its transcript |
+| POST | `/api/recordings/{id}/analyze` | — | the recording with its analysis |
 | GET | `/api/recordings/{id}/audio` | — | `audio/wav` |
 | DELETE | `/api/recordings/{id}` | — | `{deleted}` |
 | GET | `/api/system/info` | — | hardware profile, configured + loaded models |
-| GET | `/api/system/model-options` | — | selectable models per category with `installed` flag |
+| WS | `/ws/transcribe?language=fi` | binary 16 kHz mono 16-bit PCM; text `stop` at the end | `{type: "text", committed, partial}` …, `{type: "done"}`, or `{type: "error", message}` |
+| GET | `/api/system/model-options` | — | selectable models per category with `installed` and `downloaded` flags and `voices` |
 | POST | `/api/system/switch-model` | JSON `{category, engine, model}` (`engine: "none"` disables) | new selection; unloads the old model and its variants |
 | POST | `/api/models/unload/{key}` | — | unload status |
 | GET | `/api/system/docker-tts` | — | Docker TTS container status |
@@ -213,8 +244,7 @@ docker compose -f docker/docker-compose.cpu.yml up --build
 
 Not implemented yet (previous versions of this document listed some of these as existing):
 
-- **Streaming**: WebSocket endpoints (`/ws/stream`, streaming STT/TTS). nginx already
-  proxies `/ws/`.
+- **Streaming synthesis**: audio that starts playing before the whole text is ready.
 - **VRAM management**: budget-based LRU eviction, `vram.max_usage_gb` / `pinned`.
   Today models stay loaded until switched or unloaded (`/api/models/unload/{key}`).
 - **Fine-grained analysis endpoints** (`/api/analyze/emotion`, `/features`, `/diarize`)

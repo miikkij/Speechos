@@ -20,13 +20,13 @@ Speechos is a local-first speech analysis and synthesis platform. It records spe
 - **Framework**: Next.js 16 (App Router) + React 19 + TypeScript; routes /capture, /analyze, /synthesize, /models
 - **Audio**: MediaRecorder API (recording), Web Audio API (playback)
 - **Styling**: Tailwind CSS
-- **Communication**: REST + WebSocket to Python backend
+- **Communication**: REST + WebSocket (`/ws/transcribe`, live text) to Python backend
 
 ### Backend (api/)
 - **Package manager**: uv
 - **Framework**: FastAPI (async, WebSocket)
 - **STT**: faster-whisper (primary), Vosk (lightweight CPU)
-- **TTS**: Kokoro (quality), Piper (speed), Orpheus 3B (emotion)
+- **TTS**: Piper (default, speed), Supertonic 3 (ten Finnish voices, CPU), Kokoro (English), Orpheus 3B (emotion)
 - **Emotion**: emotion2vec+ (speech emotion recognition)
 - **Analysis**: Nemotron 3 Diarization (pyannote/Resemblyzer selectable), Silero VAD, librosa
 - **GPU**: PyTorch + CUDA when available, CPU fallback always provided
@@ -76,6 +76,7 @@ web: lint + typecheck + build).
   `ModelManager.run(category, fn)` (worker thread + per-model lock) or `asyncio.to_thread`
 - Tests must not need a GPU, torch or model weights; mark real-model tests `@pytest.mark.models`
 - TypeScript: Strict mode, no `any`
+- UI texts live in `web/src/lib/texts.ts` in Finnish and English; no text in components
 - All audio must be 16kHz mono WAV for model input; stored recordings are re-encoded
   server-side (`to_wav_16k_mono`), never trust the browser's container
 - Models auto-detect GPU/CPU and select optimal configuration

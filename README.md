@@ -1,8 +1,8 @@
 # Speechos
 
 Local-first speech analysis and synthesis. Record or upload speech, get a transcript with speakers, emotion and voice
-features, and turn text back into speech — all on your own machine, with no cloud calls. Finnish is the default
-language; English and automatic detection are one click away.
+features, and turn text back into speech — all on your own machine, with no cloud calls. The interface
+speaks Finnish and English; speech can be Finnish, English or detected automatically.
 
 ![Analyze view: waveform with speaker and speech lanes, transcript with speakers, and insights](docs/images/analyze.png)
 
@@ -10,10 +10,10 @@ language; English and automatic detection are one click away.
 
 | View | What it does |
 |---|---|
-| **Capture** | Record from any microphone with a live level meter, or drop in an audio file (WAV, MP3, FLAC, OGG, WebM). Everything is stored as 16 kHz mono WAV. |
-| **Analyze** | Waveform with speaker and speech-activity lanes, a transcript you can click to jump in the audio, and insights: summary, emotion, speakers, pitch, speaking rate and loudness. Export to TXT, SRT or JSON. |
+| **Capture** | Record from any microphone and see the text while you speak, or drop in many audio files at once (WAV, MP3, FLAC, OGG, M4A, WebM). Recording continues while you visit other views, and a recording that could not be saved can be retried or downloaded. |
+| **Analyze** | Waveform with speaker and speech-activity lanes, a transcript you can click to jump in the audio and correct in place, speakers you can name, and insights: summary, emotion, pitch, speaking rate and loudness. Everything is saved with the recording and searchable. Export to TXT, SRT, JSON or WAV. |
 | **Synthesize** | Text to speech with voices filtered by language, speed control, waveform preview and WAV download. Finnish voices carry quality notes from the benchmark. |
-| **Models** | Hardware tier and per-category model choice (speech-to-text, text-to-speech, emotion, speakers, voice activity) with install status. |
+| **Models** | Hardware tier and per-category model choice (speech-to-text, text-to-speech, emotion, speakers, voice activity) that shows what is installed and what still has to be downloaded. |
 
 <table>
   <tr>
@@ -63,36 +63,45 @@ pnpm dev:web         # web only
 - Web UI: [http://localhost:36301](http://localhost:36301)
 - API: [http://localhost:36300](http://localhost:36300) (interactive docs at `/docs`)
 
-The header shows whether the API is online and which hardware tier it picked. Pick the language there; the choice is
-remembered.
+The header shows whether the API is online and which hardware tier it picked. Pick the
+language of the interface there; the spoken language is chosen where you record, transcribe or write.
 
 ## Finnish speech quality
 
-Speechos ships a Finnish benchmark (`api/bench/`) that drives its defaults. Results from October 2026 on an RTX 4090:
+Speechos ships a Finnish benchmark (`api/bench/`) that drives its defaults. Results from October and December 2026 on
+an RTX 4090:
 
 | Speech to text (FLEURS-fi, 300 clips) | WER | CER | Real-time factor |
 |---|---:|---:|---:|
 | [Finnish-NLP/whisper-large-finnish-v3](https://huggingface.co/Finnish-NLP/whisper-large-finnish-v3) (CTranslate2) | **6.2 %** | 1.43 % | 0.044 |
 | faster-whisper large-v3 (default) | 7.5 % | 1.53 % | 0.044 |
 | faster-whisper large-v3-turbo | 8.1 % | 1.65 % | 0.018 |
+| [GAIK-project/whisper-large-v3-fi-dialects](https://huggingface.co/GAIK-project/whisper-large-v3-fi-dialects) (optional) | 7.7 % | 1.72 % | like large-v3 |
+
+| Finnish dialects (SKN interviews, 300 clips) | WER | CER |
+|---|---:|---:|
+| GAIK-project/whisper-large-v3-fi-dialects | **21.8 %** | 9.0 % |
+| faster-whisper large-v3 | 38.9 % | 18.4 % |
+| Finnish-NLP/whisper-large-finnish-v3 | 53.7 % | 19.4 % |
+
+The dialect model was trained on the same interview collection, but not on these municipalities. The reference
+transcripts are in standard Finnish, and so is what the dialect model writes. The default model writes dialect more as
+it is spoken ("sit", "semmoset"), which counts as errors here.
 
 | Text to speech (round trip, 38 sentences × 3 seeds) | CER | Real-time factor | Notes |
 |---|---:|---:|---|
 | Piper `fi_FI-harri-medium` (default) | 4.65 % ± 1.33 | 0.036 | Fastest, runs on CPU; garbles some short replies (e.g. "Ymmärrän.") |
+| [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), ten voices | 1.7–2.6 % | about 0.55 | Clearest in the benchmark, also in short replies; runs on CPU, optional choice |
 | Chatterbox-Finnish + Finnish reference voice (CUDA graph) | 3.29 % ± 0.26 | 0.43 | Most natural local voice; optional engine, ~4.4 GB VRAM |
 | eSpeak-NG Finnish | 9.94 % | 0.02 | Robotic fallback |
 
-**Finnish Whisper.** On GPU tiers that run large-v3, requests with `language=fi` use whisper-large-finnish-v3
-automatically once its CTranslate2 conversion is on disk; other languages keep large-v3. One-time setup (3.1 GB):
+Supertonic was measured in December on a computer busy with other work, so its speed is approximate. Piper scored
+5.24 % in the same run.
 
-```bash
-cd api   # the API environment already has transformers, torch and ctranslate2
-uv run hf download Finnish-NLP/whisper-large-finnish-v3 \
-  --revision b23deb0b3855c829ffe04cb1c6709757ff16d49c --local-dir ../models/whisper-large-finnish-v3
-uv run ct2-transformers-converter --model ../models/whisper-large-finnish-v3 \
-  --output_dir ../models/whisper-ct2/whisper-large-finnish-v3-ct2-f16 \
-  --quantization float16 --copy_files tokenizer.json preprocessor_config.json
-```
+**Finnish Whisper.** On GPU tiers that run large-v3, requests with `language=fi` use whisper-large-finnish-v3
+automatically once it is on disk; other languages keep large-v3. To get it, choose it under Models → Finnish speech to
+text: the app downloads about 3 GB and converts it for faster-whisper on first use. The same list has a model for
+Finnish dialects.
 
 Turn it off with `SPEECHOS_STT_FI_ENGINE=none`, or point `stt_fi` in `config.yaml` at another model.
 
@@ -145,10 +154,13 @@ All tiers and overrides: [docs/architecture/HARDWARE-TIERS.md](docs/architecture
 | `POST` | `/api/transcribe` | Audio (+ optional `language`, e.g. `fi`) → transcript with segments |
 | `POST` | `/api/synthesize` | `{text, language?, speed?, voice?}` → WAV |
 | `POST` | `/api/analyze` | Audio → features, emotion, speakers, speech activity |
-| `GET` | `/api/recordings` | List saved recordings |
+| `GET` | `/api/recordings` | List saved recordings (`?q=` searches names and transcripts) |
 | `POST` | `/api/recordings` | Upload a recording (stored as 16 kHz mono WAV) |
+| `GET` / `PATCH` | `/api/recordings/:id` | Saved results / change the name, speaker names or transcript lines |
+| `POST` | `/api/recordings/:id/transcribe`, `…/analyze` | Run and save a transcript or an analysis |
 | `GET` | `/api/recordings/:id/audio` | Download a recording |
 | `DELETE` | `/api/recordings/:id` | Delete a recording |
+| `WS` | `/ws/transcribe` | Text while speaking, from 16 kHz PCM |
 | `GET` | `/api/system/info` | Hardware profile, tier, loaded models |
 | `GET` | `/api/system/model-options` | Selectable models per category |
 | `POST` | `/api/system/switch-model` | Switch a model at runtime |
@@ -201,12 +213,13 @@ The web image bakes in the API URL the browser uses (`SPEECHOS_PUBLIC_API_URL`, 
 - **Web**: Next.js 16, React 19, TypeScript, Tailwind CSS 4
 - **API**: Python 3.11–3.13, FastAPI, uvicorn, PyTorch 2.11 (CUDA 12.8 or CPU)
 - **Speech to text**: faster-whisper (Vosk, WhisperX, NeMo and others selectable)
-- **Text to speech**: Piper (Kokoro, Chatterbox, Kitten, eSpeak-NG and Docker engines selectable)
+- **Text to speech**: Piper (Supertonic, Kokoro, Chatterbox, Kitten, eSpeak-NG and Docker engines selectable)
 - **Analysis**: librosa, emotion2vec+, Nemotron 3 Diarization (pyannote, Resemblyzer selectable), Silero VAD
 - **Tooling**: pnpm, uv, ruff, ESLint, GitHub Actions
 
 ## License
 
-[MIT](LICENSE). Models and engines keep their own licenses: for example `piper-tts` is GPL-3.0, and some benchmark-only
+[MIT](LICENSE). Models and engines keep their own licenses: for example `piper-tts` is GPL-3.0,
+the Supertonic 3 model is OpenRAIL-M (its use restrictions apply to you and your users), and some benchmark-only
 models (MMS-TTS, Nord-Parl-TTS derivatives) are non-commercial. See [api/bench/README.md](api/bench/README.md) for the
 license of each benchmarked model.
