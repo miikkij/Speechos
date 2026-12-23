@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from src.transcript import build_lines, reassign_speakers
+from src.transcript import build_lines, is_invented, reassign_speakers
 
 
 def words(*items: tuple[float, float, str]) -> list[dict]:
@@ -77,3 +77,15 @@ def test_lone_punctuation_stays_with_the_word_before_it():
     ws = words((0, 1, " energiaa"), (1, 1.1, " ."), (1.1, 2, " Hei"))
     lines = build_lines({"segments": [seg(ws)]}, [turn("A", 0, 1), turn("B", 1, 2)])
     assert [(x["speaker"], x["text"]) for x in lines] == [("A", "energiaa."), ("B", "Hei")]
+
+
+def test_lines_without_words_are_left_out():
+    segments = [seg(words((0, 1, " Hei."))), seg(words((1, 1.2, "”"))), {"start": 2, "end": 3, "text": " …"}]
+    assert [x["text"] for x in build_lines({"segments": segments}, [])] == ["Hei."]
+
+
+def test_a_paragraph_in_half_a_second_is_invented():
+    paragraph = "Arvoisa herra puhemies, minun mielestäni on hyvä, että sinä olet olemassa ja tämä asia etenee."
+    assert is_invented(paragraph, 30.2, 30.7)
+    assert not is_invented(paragraph, 24.0, 30.0)
+    assert not is_invented("Joo, ymmärrän.", 1.0, 1.05)  # timestamps can be this far off

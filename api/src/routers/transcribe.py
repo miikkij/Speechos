@@ -20,6 +20,7 @@ from src.config import ModelConfig
 from src.models import ModelNotConfiguredError
 from src.routers._common import decode_for_model, parse_language, read_audio_upload
 from src.server import get_config, get_models
+from src.transcript import is_invented
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["transcription"])
@@ -68,10 +69,18 @@ def transcribe_array(stt: Any, cfg: ModelConfig, audio: np.ndarray, language: st
 
     if engine == "faster-whisper":
         segments, info = stt.transcribe(
-            audio, language=language, beam_size=5, vad_filter=True, word_timestamps=True
+            audio,
+            language=language,
+            beam_size=5,
+            vad_filter=True,
+            word_timestamps=True,
+            # Retries for a difficult part. Whisper's own list goes on to 1.0, which is slow and invents text
+            temperature=[0.0, 0.2, 0.4],
         )
         result_segments = []
         for seg in segments:  # generator — decoding happens here
+            if is_invented(seg.text, seg.start, seg.end):
+                continue
             item: dict[str, Any] = {"start": round(seg.start, 3), "end": round(seg.end, 3), "text": seg.text.strip()}
             # Word times let the transcript be split where the speaker changes (src/transcript.py)
             if words := getattr(seg, "words", None):

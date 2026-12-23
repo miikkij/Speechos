@@ -15,10 +15,22 @@ SENTENCE_BREAK_S = 5.0
 _MIN_FLIP_S = 0.4
 # A word outside every speaker turn takes the nearest turn within this distance
 _NEAR_TURN_S = 1.0
+# People speak 10–25 characters a second. The limits leave room for inexact timestamps
+_MAX_CHARS_PER_S = 100
+_MAX_EXTRA_CHARS = 40
 _SENTENCE_END = (".", "?", "!", "…")
 # Whisper stretches the first word after a pause back over the pause, so it can land on the previous
 # speaker. This many words or fewer between a sentence end and a speaker change belong to the new speaker
 _MAX_EARLY_WORDS = 2
+
+
+def is_invented(text: str, start: float, end: float) -> bool:
+    """Whether Whisper made the text up: far more than anyone can say in the time.
+
+    Whisper works in 30-second windows. A recording a little longer than that leaves a last scrap without speech,
+    and Whisper can write a whole paragraph for it.
+    """
+    return len(text) > _MAX_CHARS_PER_S * (end - start) + _MAX_EXTRA_CHARS
 
 
 def _speaker_at(start: float, end: float, turns: list[dict[str, Any]]) -> str | None:
@@ -48,6 +60,10 @@ def _smooth(words: list[dict[str, Any]], speakers: list[str | None]) -> list[str
     return out
 
 
+def _has_words(text: str) -> bool:
+    return any(c.isalnum() for c in text)
+
+
 def _ends_sentence(word: dict[str, Any]) -> bool:
     return word["word"].rstrip().endswith(_SENTENCE_END)
 
@@ -71,7 +87,7 @@ def _join_punctuation(words: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Attach a "word" that is only punctuation to the word before it."""
     out: list[dict[str, Any]] = []
     for word in words:
-        if out and not any(c.isalnum() for c in word["word"]):
+        if out and not _has_words(word["word"]):
             out[-1] = {**out[-1], "word": out[-1]["word"] + word["word"].strip()}
         else:
             out.append(word)
@@ -103,7 +119,7 @@ def _split_segment(words: list[dict[str, Any]], turns: list[dict[str, Any]]) -> 
         current.append(word)
     if current:
         lines.append(_line(current, speakers[-1]))
-    return [line for line in lines if line["text"]]
+    return [line for line in lines if _has_words(line["text"])]  # Whisper may end with a lone quotation mark
 
 
 def build_lines(transcription: dict[str, Any], turns: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -112,7 +128,7 @@ def build_lines(transcription: dict[str, Any], turns: list[dict[str, Any]]) -> l
         words = seg.get("words")
         if words:
             lines.extend(_split_segment(words, turns))
-        elif seg["text"].strip():
+        elif _has_words(seg["text"]):
             lines.append({
                 "start": seg["start"],
                 "end": seg["end"],

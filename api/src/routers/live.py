@@ -20,6 +20,7 @@ from src.lang import normalize_language
 from src.live import SAMPLE_RATE, LiveTranscript, Update, Word
 from src.models import ModelNotConfiguredError
 from src.server import get_config, get_models
+from src.transcript import is_invented
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["transcription"])
@@ -149,7 +150,7 @@ def _step(transcript: LiveTranscript, stt: Any, language: str | None, final: boo
         )
         words: list[Word] = []
         for segment in segments:
-            if segment.compression_ratio > MAX_COMPRESSION:
+            if segment.compression_ratio > MAX_COMPRESSION or is_invented(segment.text, segment.start, segment.end):
                 continue
             for i, w in enumerate(segment.words or []):
                 # The first word of a segment may come without its space

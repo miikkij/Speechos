@@ -103,7 +103,9 @@ class FakeLiveWhisper:
         self.languages.append(kwargs["language"])
         def segment(start: float, text: str, compression_ratio: float = 1.0) -> SimpleNamespace:
             word = SimpleNamespace(start=start, end=start + 0.2, word=text)
-            return SimpleNamespace(words=[word], compression_ratio=compression_ratio)
+            return SimpleNamespace(
+                words=[word], text=text, start=start, end=start + 0.2, compression_ratio=compression_ratio
+            )
 
         # A new segment may start without a space; a segment that repeats itself is not speech
         segments = [segment(0.1, " hei"), segment(0.4, "maailma"), segment(0.7, " ja ja ja", compression_ratio=9.0)]

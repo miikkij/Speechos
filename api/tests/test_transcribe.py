@@ -121,3 +121,9 @@ async def test_same_model_never_runs_concurrently(aclient, manager, monkeypatch,
     assert [r.status_code for r in responses] == [200] * 4
     assert len(model.calls) == 4
     assert peak == 1
+
+
+def test_transcribe_leaves_out_invented_text(client, fake_whisper, wav_bytes):
+    fake_whisper.text = "sanoja " * 60  # 420 characters in one second
+    body = post_audio(client, wav_bytes, language="fi").json()
+    assert (body["text"], body["segments"]) == ("", [])
