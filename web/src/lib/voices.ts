@@ -1,61 +1,62 @@
 import type { ModelOption } from "@/lib/api";
+import type { Translate, UiLanguage } from "@/lib/i18n";
+import { describeModel, modelKey } from "@/lib/models";
+import type { TextKey } from "@/lib/texts";
 
 export interface Voice {
     key: string;
     engine: string;
     model: string;
     name: string;
-    detail: string;
     /** ISO 639-1 codes; "multi" = verified to speak Finnish and English; "other" = not verified. */
     languages: string[];
     tags: string[];
     note: string;
     installed: boolean;
+    /** true: choosing it starts a download the first time it speaks. */
+    downloads: boolean;
+    /** Voices inside this model, e.g. F1–F5 and M1–M5. */
+    variants: string[];
+    /** The engine cannot change its speaking speed. */
+    fixedSpeed: boolean;
 }
 
 interface Meta {
     name: string;
     languages: string[];
-    tags: string[];
-    note: string;
+    tags: TextKey[];
+    note: TextKey;
 }
 
-// Notes on Finnish voices come from api/bench (2026-10: round-trip CER over 3 seeds, RTF on an RTX 4090).
+// Notes on Finnish voices come from api/bench (round-trip character error rate over 3 seeds)
 const KNOWN: Record<string, Meta> = {
-    "piper|fi_FI-harri-medium": {
-        name: "Harri",
-        languages: ["fi"],
-        tags: ["Local", "Fast"],
-        note: "Fast and clear: 4.7% CER in the Finnish benchmark, about 30× real-time. Can stumble on very short replies.",
-    },
-    "piper|fi_FI-harri-low": {
-        name: "Harri (light)",
-        languages: ["fi"],
-        tags: ["Local", "Low memory"],
-        note: "Smaller model for CPU-only machines.",
+    "piper|fi_FI-harri-medium": { name: "Harri", languages: ["fi"], tags: ["tag.fast"], note: "voice.note.harri" },
+    "piper|fi_FI-harri-low": { name: "Harri (light)", languages: ["fi"], tags: ["tag.small"], note: "voice.note.harriLow" },
+    "supertonic|supertonic-3": {
+        name: "Supertonic 3",
+        languages: ["multi"],
+        tags: ["tag.natural", "tag.manyVoices"],
+        note: "voice.note.supertonic",
     },
     "chatterbox-fi|sample": {
         name: "Chatterbox-Finnish",
         languages: ["fi"],
-        tags: ["Local", "Natural", "Voice cloning", "GPU"],
-        note: "Most natural local Finnish voice: 3.3% CER, 0.43× real-time on an RTX 4090. About 4.4 GB of VRAM.",
+        tags: ["tag.natural", "tag.gpu"],
+        note: "voice.note.chatterboxFi",
     },
     "chatterbox|multilingual": {
         name: "Chatterbox Multilingual",
         languages: ["multi"],
-        tags: ["Local", "Expressive", "Voice cloning", "GPU"],
-        note: "Expressive, but needs a Finnish reference voice: 4.0% CER with one, 17% without. Slower than real-time.",
+        tags: ["tag.expressive", "tag.gpu"],
+        note: "voice.note.chatterboxMulti",
     },
-    "espeak|fi": {
-        name: "eSpeak Finnish",
-        languages: ["fi"],
-        tags: ["Local", "Tiny"],
-        note: "Robotic, but always available.",
-    },
-    "espeak|en": { name: "eSpeak English", languages: ["en"], tags: ["Local", "Tiny"], note: "Robotic, but always available." },
-    "kokoro|default": { name: "Kokoro", languages: ["en"], tags: ["Local", "Natural"], note: "High quality for its size. English only." },
-    "piper|en_US-lessac-medium": { name: "Lessac", languages: ["en"], tags: ["Local", "Fast"], note: "Default English voice." },
+    "espeak|fi": { name: "eSpeak", languages: ["fi"], tags: ["tag.small"], note: "voice.note.espeak" },
+    "espeak|en": { name: "eSpeak", languages: ["en"], tags: ["tag.small"], note: "voice.note.espeak" },
+    "kokoro|default": { name: "Kokoro", languages: ["en"], tags: ["tag.natural"], note: "voice.note.kokoro" },
+    "piper|en_US-lessac-medium": { name: "Lessac", languages: ["en"], tags: ["tag.fast"], note: "voice.note.lessac" },
 };
+
+const ADJUSTABLE_SPEED = new Set(["piper", "supertonic", "kokoro", "melotts", "espeak"]);
 
 /**
  * Only Finnish/English codes in the model name are trusted. A label like "17 langs" says nothing about
@@ -69,23 +70,23 @@ function guessLanguages(opt: ModelOption): string[] {
 }
 
 /** Turns the API's TTS options into voice cards. */
-export function toVoices(options: ModelOption[]): Voice[] {
+export function toVoices(options: ModelOption[], ui: UiLanguage, t: Translate): Voice[] {
     return options.map((opt) => {
-        const key = `${opt.engine}|${opt.model}`;
+        const key = modelKey(opt);
         const meta = KNOWN[key];
-        const docker = opt.label.startsWith("[Docker]");
-        const label = opt.label.replace("[Docker] ", "");
-        const [title, paren] = label.split(" (");
+        const { name, note, docker } = describeModel(opt, ui);
         return {
             key,
             engine: opt.engine,
             model: opt.model,
-            name: meta?.name ?? title,
-            detail: `${opt.engine} · ${opt.model}`,
+            name: meta?.name ?? name,
             languages: meta?.languages ?? guessLanguages(opt),
-            tags: meta?.tags ?? [docker ? "Docker" : "Local"],
-            note: meta?.note ?? (paren ? paren.replace(/\)$/, "") : ""),
+            tags: [...(docker ? ["Docker"] : []), ...(meta?.tags ?? []).map((tag) => t(tag))],
+            note: meta ? t(meta.note) : note,
             installed: opt.installed !== false,
+            downloads: opt.downloaded === false,
+            variants: opt.voices ?? [],
+            fixedSpeed: !ADJUSTABLE_SPEED.has(opt.engine),
         };
     });
 }

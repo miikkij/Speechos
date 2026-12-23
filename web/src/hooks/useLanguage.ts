@@ -8,7 +8,7 @@ const CHANGE_EVENT = "speechos:language";
 export const DEFAULT_LANGUAGE: Language = "fi";
 
 function isLanguage(value: string | null): value is Language {
-    return LANGUAGES.some((l) => l.value === value);
+    return LANGUAGES.some((l) => l === value);
 }
 
 // Fallback when localStorage is unavailable (private mode, blocked site data)
@@ -33,7 +33,7 @@ function subscribe(onChange: () => void): () => void {
     };
 }
 
-/** Selected language (auto / fi / en), remembered in localStorage and shared across tabs. */
+/** Spoken language (auto / fi / en), remembered in localStorage and shared across tabs. */
 export function useLanguage(): [Language, (lang: Language) => void] {
     // Server render and hydration use the default, then the stored value takes over
     const language = useSyncExternalStore(subscribe, read, () => DEFAULT_LANGUAGE);

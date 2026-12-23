@@ -1,6 +1,7 @@
 "use client";
 
 import { formatTime } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
 
 interface WaveformProps {
     values: number[] | null;
@@ -14,6 +15,7 @@ interface WaveformProps {
 
 /** Bars of peak amplitude; the played part is drawn in the accent color. A transparent range input on top seeks. */
 export function Waveform({ values, duration, currentTime, onSeek, height = 72, speech }: WaveformProps) {
+    const { t } = useI18n();
     const bars = values ?? Array<number>(140).fill(0.08);
     const progress = duration > 0 ? currentTime / duration : 0;
 
@@ -47,8 +49,8 @@ export function Waveform({ values, duration, currentTime, onSeek, height = 72, s
                     step={0.1}
                     value={currentTime}
                     onChange={(e) => onSeek(Number(e.target.value))}
-                    aria-label="Seek"
-                    aria-valuetext={`${formatTime(currentTime)} of ${formatTime(duration)}`}
+                    aria-label={t("player.seek")}
+                    aria-valuetext={`${formatTime(currentTime)} / ${formatTime(duration)}`}
                     className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                 />
             )}

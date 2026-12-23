@@ -11,7 +11,7 @@
   --color-line-3: #343a43;
   --color-fg: #e9ebee;
   --color-muted: #a3a9b2;
-  --color-faint: #7d848e;
+  --color-faint: #8b929c;
   --color-accent: #8ab4ff;
   --color-accent-hover: #b5ceff;
   --color-selected: #1a2130;
@@ -47,6 +47,13 @@
 
   a:hover {
     color: var(--color-accent-hover);
+  }
+
+  /* Links inside text are underlined, so they do not rely on color alone */
+  p a,
+  li p a {
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
 
   :focus-visible {

@@ -3,11 +3,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:36300";
 /** Language sent to the API. "auto" lets STT detect it and TTS use the configured voice. */
 export type Language = "auto" | "fi" | "en";
 
-export const LANGUAGES: { value: Language; label: string }[] = [
-    { value: "fi", label: "Finnish" },
-    { value: "en", label: "English" },
-    { value: "auto", label: "Detect automatically" },
-];
+export const LANGUAGES: Language[] = ["fi", "en", "auto"];
 
 /** File name with an extension that matches the blob's real container. */
 function audioFileName(file: Blob): string {
@@ -22,6 +18,8 @@ function audioFileName(file: Blob): string {
 }
 
 export interface TranscriptionResult {
+    /** What the user asked for; the detected language is in `language`. */
+    requested_language?: string;
     text: string;
     segments: { start: number; end: number; text: string }[];
     language: string;
@@ -33,9 +31,43 @@ export interface TranscriptionResult {
 export interface Recording {
     id: string;
     filename: string;
+    /** Name given by the user or taken from the uploaded file; null for unnamed microphone recordings. */
+    title: string | null;
     size_bytes: number;
     duration: number;
     created_at: string;
+    language: string | null;
+    has_transcript: boolean;
+    has_analysis: boolean;
+}
+
+export interface RecordingListItem extends Recording {
+    /** Start of the transcript, or the part around a search hit. */
+    snippet: string;
+}
+
+export interface TranscriptLine {
+    start: number;
+    end: number;
+    text: string;
+    /** Raw speaker label from the voice analysis, if known. */
+    speaker: string | null;
+}
+
+/** A recording with everything saved for it. */
+export interface RecordingDetail extends Recording {
+    transcription: TranscriptionResult | null;
+    analysis: AnalysisResult | null;
+    speaker_names: Record<string, string>;
+    lines: TranscriptLine[] | null;
+    lines_edited: boolean;
+}
+
+export interface RecordingPatch {
+    title?: string;
+    speaker_names?: Record<string, string>;
+    /** null restores the original transcript. */
+    lines?: TranscriptLine[] | null;
 }
 
 export interface ModelOption {
@@ -43,6 +75,10 @@ export interface ModelOption {
     model: string;
     label: string;
     installed?: boolean;
+    /** false: the model is downloaded when it is first used. null: not known. */
+    downloaded?: boolean | null;
+    /** Voices inside one model (Supertonic). */
+    voices?: string[];
 }
 
 export interface ModelSelection {
@@ -138,21 +174,33 @@ export interface AnalysisResult {
     processing_time: number;
 }
 
-async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
-    const res = await fetch(`${API_BASE}${path}`, init);
-    if (!res.ok) {
-        const body = await res.text().catch(() => "");
-        throw new Error(`API ${res.status}: ${body}`);
+export class ApiError extends Error {
+    constructor(
+        readonly status: number,
+        /** The server's explanation, or an empty string. */
+        readonly detail: string,
+    ) {
+        super(detail || `HTTP ${status}`);
     }
-    return res;
 }
 
-export async function transcribe(file: Blob, language: Language = "auto"): Promise<TranscriptionResult> {
-    const form = new FormData();
-    form.append("file", file, audioFileName(file));
-    form.append("language", language);
-    const res = await apiFetch("/api/transcribe", { method: "POST", body: form });
-    return res.json();
+/** FastAPI answers {"detail": "text"} or, for invalid input, {"detail": [{"msg": "text"}]}. */
+function errorDetail(body: string): string {
+    try {
+        const detail: unknown = (JSON.parse(body) as { detail?: unknown }).detail;
+        if (typeof detail === "string") return detail;
+        if (Array.isArray(detail)) return detail.map((d: { msg?: string }) => d.msg ?? "").join(" ").trim();
+    } catch {
+        // not JSON, e.g. an error page from a proxy
+    }
+    return "";
+}
+
+/** Throws ApiError when the server refuses, TypeError when it cannot be reached. */
+async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+    const res = await fetch(`${API_BASE}${path}`, init);
+    if (!res.ok) throw new ApiError(res.status, errorDetail(await res.text().catch(() => "")));
+    return res;
 }
 
 export interface SynthesizeOptions {
@@ -174,30 +222,56 @@ export async function synthesize(text: string, options: SynthesizeOptions = {}):
     return res.blob();
 }
 
-export async function getRecordings(): Promise<Recording[]> {
-    const res = await apiFetch("/api/recordings");
+const recordingPath = (id: string) => `/api/recordings/${encodeURIComponent(id)}`;
+
+/** Newest first. `query` searches names and saved transcripts. */
+export async function getRecordings(query = ""): Promise<RecordingListItem[]> {
+    const res = await apiFetch(`/api/recordings${query ? `?q=${encodeURIComponent(query)}` : ""}`);
     const data = await res.json();
     return data.recordings;
 }
 
-export async function uploadRecording(file: Blob): Promise<Recording> {
+export async function getRecording(id: string): Promise<RecordingDetail> {
+    return (await apiFetch(recordingPath(id))).json();
+}
+
+export async function uploadRecording(file: Blob, source: "microphone" | "upload"): Promise<RecordingDetail> {
     const form = new FormData();
     form.append("file", file, audioFileName(file));
-    const res = await apiFetch("/api/recordings", { method: "POST", body: form });
+    form.append("source", source);
+    return (await apiFetch("/api/recordings", { method: "POST", body: form })).json();
+}
+
+export async function updateRecording(id: string, patch: RecordingPatch): Promise<RecordingDetail> {
+    const res = await apiFetch(recordingPath(id), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+    });
     return res.json();
 }
 
-export async function deleteRecording(id: string): Promise<void> {
-    await apiFetch(`/api/recordings/${encodeURIComponent(id)}`, { method: "DELETE" });
+/** Transcribes on the server and saves the result there. Replaces earlier edits. */
+export async function transcribeRecording(id: string, language: Language): Promise<RecordingDetail> {
+    const form = new FormData();
+    form.append("language", language);
+    return (await apiFetch(`${recordingPath(id)}/transcribe`, { method: "POST", body: form })).json();
 }
 
-export function getRecordingAudioUrl(id: string): string {
-    return `${API_BASE}/api/recordings/${encodeURIComponent(id)}/audio`;
+export async function analyzeRecording(id: string): Promise<RecordingDetail> {
+    return (await apiFetch(`${recordingPath(id)}/analyze`, { method: "POST" })).json();
+}
+
+export async function deleteRecording(id: string): Promise<void> {
+    await apiFetch(recordingPath(id), { method: "DELETE" });
 }
 
 export async function getRecordingBlob(id: string): Promise<Blob> {
-    const res = await apiFetch(`/api/recordings/${encodeURIComponent(id)}/audio`);
-    return res.blob();
+    return (await apiFetch(`${recordingPath(id)}/audio`)).blob();
+}
+
+export function liveTranscriptionUrl(language: Language): string {
+    return `${API_BASE.replace(/^http/, "ws")}/ws/transcribe?language=${language}`;
 }
 
 export async function getSystemInfo(): Promise<SystemInfo> {
@@ -225,11 +299,4 @@ export async function checkHealth(): Promise<boolean> {
     } catch {
         return false;
     }
-}
-
-export async function analyze(file: Blob): Promise<AnalysisResult> {
-    const form = new FormData();
-    form.append("file", file, audioFileName(file));
-    const res = await apiFetch("/api/analyze", { method: "POST", body: form });
-    return res.json();
 }

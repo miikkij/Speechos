@@ -104,3 +104,11 @@ export function TrashIcon({ size = 16, className }: IconProps) {
         </svg>
     );
 }
+
+export function PencilIcon({ size = 14, className }: IconProps) {
+    return (
+        <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden="true" {...stroke}>
+            <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />
+        </svg>
+    );
+}

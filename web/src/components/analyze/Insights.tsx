@@ -1,22 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { Eyebrow, MeterRow, Panel, Skeleton } from "@/components/ui";
-import type { AnalysisResult, TranscriptionResult } from "@/lib/api";
-import { emotionLabel, formatTime } from "@/lib/format";
+import { ErrorNote } from "@/components/ErrorNote";
+import { InlineEdit } from "@/components/InlineEdit";
+import { Eyebrow, MeterRow, Panel, Skeleton, buttonSecondary } from "@/components/ui";
+import type { AnalysisResult, RecordingDetail, TranscriptionResult } from "@/lib/api";
+import { firstSentence } from "@/lib/errors";
+import { emotionLabel, formatTime, type Speakers } from "@/lib/format";
+import { useI18n, type I18n } from "@/lib/i18n";
+import type { RecordingWork } from "@/lib/store";
+import type { TextKey } from "@/lib/texts";
 
 interface InsightsProps {
-    analysis: AnalysisResult | null;
-    transcription: TranscriptionResult | null;
-    analyzing: boolean;
-    speakers: Map<string, { name: string; color: string }>;
+    recording: RecordingDetail;
+    work: RecordingWork;
+    speakers: Speakers;
     modelsLine: string | null;
-}
-
-/** First line of an API error, trimmed so a stack of Hugging Face details does not fill the card. */
-function shortError(message: string): string {
-    const first = message.split(/\n|(?<=\.)\s/)[0].trim();
-    return first.length > 140 ? `${first.slice(0, 137)}…` : first;
+    onAnalyze: () => void;
+    onRenameSpeaker: (raw: string, name: string) => Promise<void>;
 }
 
 /** Words per minute over the transcribed segments — far more reliable than the onset-based estimate. */
@@ -31,168 +32,234 @@ function transcriptWpm(transcription: TranscriptionResult | null): number | null
     return seconds > 1 ? (words / seconds) * 60 : null;
 }
 
-function rateNote(wpm: number): string {
-    if (wpm < 110) return "slow";
-    if (wpm > 170) return "fast";
-    return "typical conversation";
+function rateNote(wpm: number): TextKey {
+    if (wpm < 110) return "rate.slow";
+    if (wpm > 170) return "rate.fast";
+    return "rate.typical";
 }
 
-function summarize(analysis: AnalysisResult, speakers: Map<string, { name: string }>, wpm: number): string {
+function summarize(analysis: AnalysisResult, speakers: Speakers, wpm: number | null, { t, number }: I18n): string {
     const parts: string[] = [];
-    const diar = analysis.diarization;
-    const n = diar?.summary.num_speakers ?? 0;
-    if (n === 1) parts.push("One speaker.");
-    if (n > 1) {
-        const total = Object.values(diar.summary.speakers).reduce((a, b) => a + b, 0);
-        const [topRaw, topSecs] = Object.entries(diar.summary.speakers).sort((a, b) => b[1] - a[1])[0];
-        const share = total > 0 ? Math.round((topSecs / total) * 100) : 0;
-        parts.push(`${n} speakers. ${speakers.get(topRaw)?.name ?? topRaw} talks ${share}% of the time.`);
+    const { summary } = analysis.diarization;
+    if (summary.num_speakers === 1) parts.push(t("summary.oneSpeaker"));
+    if (summary.num_speakers > 1) {
+        const total = Object.values(summary.speakers).reduce((a, b) => a + b, 0);
+        const [topRaw, topSecs] = Object.entries(summary.speakers).sort((a, b) => b[1] - a[1])[0];
+        parts.push(
+            t("summary.speakers", {
+                n: summary.num_speakers,
+                name: speakers.get(topRaw)?.name ?? topRaw,
+                share: total > 0 ? Math.round((topSecs / total) * 100) : 0,
+            }),
+        );
     }
     if (analysis.primary_emotion) {
-        parts.push(`Delivery is mostly ${emotionLabel(analysis.primary_emotion).toLowerCase()}.`);
+        parts.push(t("summary.emotion", { emotion: emotionLabel(analysis.primary_emotion, t).toLowerCase() }));
     }
-    if (wpm > 0) parts.push(`Pace is ${rateNote(wpm)} at about ${Math.round(wpm)} words per minute.`);
+    if (wpm) parts.push(t("summary.pace", { pace: t(rateNote(wpm)), wpm: number(wpm) }));
     return parts.join(" ");
 }
 
-export function Insights({ analysis, transcription, analyzing, speakers, modelsLine }: InsightsProps) {
-    if (analyzing && !analysis) {
+function Shell({ children }: { children: React.ReactNode }) {
+    const { t } = useI18n();
+    return (
+        <aside aria-label={t("insights.title")} className="flex min-w-0 flex-[1_1_320px] flex-col gap-5">
+            {children}
+        </aside>
+    );
+}
+
+export function Insights({ recording, work, speakers, modelsLine, onAnalyze, onRenameSpeaker }: InsightsProps) {
+    const i18n = useI18n();
+    const { t, number, languageName } = i18n;
+    const { analysis, transcription } = recording;
+
+    const failed = work.analyzeError !== null && (
+        <ErrorNote title="error.analyze" error={work.analyzeError} onRetry={onAnalyze} />
+    );
+
+    if (!analysis) {
         return (
-            <aside aria-label="Insights" className="flex min-w-0 flex-[1_1_320px] flex-col gap-5">
-                <Panel className="gap-4">
-                    <Eyebrow>Summary</Eyebrow>
-                    <Skeleton lines={3} />
-                </Panel>
-                <Panel className="gap-4">
-                    <Eyebrow>Emotion</Eyebrow>
-                    <Skeleton lines={4} />
-                </Panel>
-            </aside>
+            <Shell>
+                {failed}
+                {work.analyzing ? (
+                    <Panel className="gap-4">
+                        <Eyebrow>{t("insights.voiceAnalysis")}</Eyebrow>
+                        <p role="status" className="m-0 text-[13px] text-muted">
+                            {t("insights.working")}
+                        </p>
+                        <Skeleton lines={5} />
+                    </Panel>
+                ) : (
+                    <Panel className="items-start gap-3">
+                        <Eyebrow>{t("insights.voiceAnalysis")}</Eyebrow>
+                        <p className="m-0 text-[13px] text-muted">{t("insights.none")}</p>
+                        <button type="button" onClick={onAnalyze} className={`${buttonSecondary} cursor-pointer`}>
+                            {t("insights.start")}
+                        </button>
+                    </Panel>
+                )}
+            </Shell>
         );
     }
-    if (!analysis) return null;
 
     const f = analysis.features;
     const emotions = [...analysis.emotions].sort((a, b) => b.score - a.score).slice(0, 5);
     const diar = analysis.diarization;
-    const speakerTotals = diar ? Object.entries(diar.summary.speakers) : [];
+    const speakerTotals = Object.entries(diar.summary.speakers);
     const totalSpeech = speakerTotals.reduce((a, [, s]) => a + s, 0);
     const speechRatio = analysis.speech?.speech_ratio;
     const measuredWpm = transcriptWpm(transcription);
-    const wpm = measuredWpm ?? f.speaking_rate.estimated_wpm;
-    const summary = summarize(analysis, speakers, wpm);
+    const summary = summarize(analysis, speakers, measuredWpm, i18n);
 
-    const voice = [
-        f.pitch.mean_hz != null && {
-            label: "Pitch",
-            value: `${Math.round(f.pitch.mean_hz)} Hz`,
-            note: f.pitch.min_hz != null && f.pitch.max_hz != null ? `range ${Math.round(f.pitch.min_hz)}–${Math.round(f.pitch.max_hz)} Hz` : "",
+    const voice: { label: TextKey; value: string; note: string }[] = [];
+    if (f.pitch.mean_hz != null) {
+        const range = f.pitch.min_hz != null && f.pitch.max_hz != null;
+        voice.push({
+            label: "voice.pitch",
+            value: `${number(f.pitch.mean_hz)} Hz`,
+            note: range ? t("voice.range", { range: `${number(f.pitch.min_hz ?? 0)}–${number(f.pitch.max_hz ?? 0)} Hz` }) : "",
+        });
+    }
+    voice.push(
+        {
+            label: "voice.rate",
+            value: measuredWpm ? t("voice.wpm", { n: number(measuredWpm) }) : "–",
+            note: t(measuredWpm ? rateNote(measuredWpm) : "voice.needsTranscript"),
         },
         {
-            label: "Speaking rate",
-            value: `${Math.round(wpm)} wpm`,
-            note: measuredWpm != null ? `${rateNote(wpm)} · from transcript` : `${rateNote(wpm)} · estimate`,
+            label: "voice.loudness",
+            value: `${number(f.energy.mean_db)} dB`,
+            note: t("voice.range", { range: `${number(f.energy.dynamic_range_db)} dB` }),
         },
-        { label: "Loudness", value: `${f.energy.mean_db.toFixed(0)} dB`, note: `range ${f.energy.dynamic_range_db.toFixed(0)} dB` },
         {
-            label: "Duration",
+            label: "voice.duration",
             value: formatTime(f.duration),
-            note: speechRatio != null ? `${Math.round(speechRatio * 100)}% speech` : "",
+            note: speechRatio != null ? t("voice.speechShare", { share: Math.round(speechRatio * 100) }) : "",
         },
-    ].filter((v): v is { label: string; value: string; note: string } => Boolean(v));
+    );
 
     return (
-        <aside aria-label="Insights" className="flex min-w-0 flex-[1_1_320px] flex-col gap-5">
+        <Shell>
+            {failed}
             {summary && (
                 <Panel className="gap-3.5">
-                    <Eyebrow>Summary</Eyebrow>
+                    <Eyebrow>{t("insights.summary")}</Eyebrow>
                     <p className="m-0 text-[15px] leading-relaxed">
                         {summary}
-                        {transcription && transcription.language && (
-                            <> Language: {transcription.language.toUpperCase()} ({Math.round(transcription.language_probability * 100)}%).</>
-                        )}
+                        {transcription?.language &&
+                            (transcription.requested_language ?? "auto") === "auto" &&
+                            ` ${t("summary.language", {
+                                language: languageName(transcription.language),
+                                share: Math.round(transcription.language_probability * 100),
+                            })}`}
                     </p>
                 </Panel>
             )}
 
             <Panel className="gap-3">
-                <Eyebrow>Emotion</Eyebrow>
-                {analysis.emotion_available && emotions.length > 0 ? (
-                    emotions.map((e, i) => (
-                        <MeterRow
-                            key={e.label}
-                            label={emotionLabel(e.label)}
-                            value={`${Math.round(e.score * 100)}%`}
-                            fraction={e.score}
-                            color={i === 0 ? "var(--color-accent)" : "#5b6270"}
-                            strong={i === 0}
-                        />
-                    ))
-                ) : (
-                    <p className="m-0 text-[13px] text-muted">
-                        {analysis.emotion_error ? shortError(analysis.emotion_error) : "Emotion recognition is not enabled for this hardware tier."}{" "}
-                        <Link href="/models">Choose a model</Link>
-                    </p>
-                )}
-            </Panel>
-
-            <Panel className="gap-3">
-                <Eyebrow>Speakers</Eyebrow>
+                <Eyebrow>{t("insights.speakers")}</Eyebrow>
                 {analysis.diarization_available && speakerTotals.length > 0 ? (
-                    speakerTotals.map(([raw, secs]) => {
-                        const sp = speakers.get(raw);
-                        return (
-                            <MeterRow
-                                key={raw}
-                                label={<span className="text-fg">{sp?.name ?? raw}</span>}
-                                value={`${formatTime(secs)} · ${totalSpeech > 0 ? Math.round((secs / totalSpeech) * 100) : 0}%`}
-                                fraction={totalSpeech > 0 ? secs / totalSpeech : 0}
-                                color={sp?.color ?? "var(--color-accent)"}
-                                valueWidth="80px"
-                            />
-                        );
-                    })
+                    <>
+                        {speakerTotals.map(([raw, secs]) => {
+                            const speaker = speakers.get(raw);
+                            const share = totalSpeech > 0 ? secs / totalSpeech : 0;
+                            return (
+                                <div key={raw} className="flex flex-col gap-1">
+                                    <InlineEdit
+                                        value={recording.speaker_names[raw] ?? ""}
+                                        placeholder={speaker?.name}
+                                        label={t("speaker.rename", { name: speaker?.name ?? raw })}
+                                        maxLength={100}
+                                        onSave={(name) => onRenameSpeaker(raw, name)}
+                                    >
+                                        <span className="truncate text-[13px] font-medium">{speaker?.name ?? raw}</span>
+                                    </InlineEdit>
+                                    <span className="grid grid-cols-[minmax(0,1fr)_84px] items-center gap-2.5">
+                                        <span className="h-2 overflow-hidden rounded bg-line">
+                                            <span className="block h-full rounded" style={{ width: `${share * 100}%`, background: speaker?.color }} />
+                                        </span>
+                                        <span className="text-right font-mono text-xs text-muted">
+                                            {formatTime(secs)} · {Math.round(share * 100)} %
+                                        </span>
+                                    </span>
+                                </div>
+                            );
+                        })}
+                    </>
                 ) : (
                     <p className="m-0 text-[13px] text-muted">
-                        {diar?.error ? shortError(diar.error) : "Speaker analysis is not enabled for this hardware tier."}{" "}
-                        <Link href="/models">Choose a model</Link>
+                        {diar.error ? firstSentence(diar.error) : t(analysis.diarization_available ? "insights.noSpeakers" : "insights.speakersOff")}{" "}
+                        <Link href="/models">{t("insights.chooseModel")}</Link>
                     </p>
                 )}
             </Panel>
 
             <Panel className="gap-3">
-                <Eyebrow>Voice</Eyebrow>
+                <Eyebrow>{t("insights.emotion")}</Eyebrow>
+                {analysis.emotion_available && emotions.length > 0 ? (
+                    <>
+                        {emotions.map((e, i) => (
+                            <MeterRow
+                                key={e.label}
+                                label={emotionLabel(e.label, t)}
+                                value={`${Math.round(e.score * 100)} %`}
+                                fraction={e.score}
+                                color={i === 0 ? "var(--color-accent)" : "#5b6270"}
+                                strong={i === 0}
+                            />
+                        ))}
+                        <p className="m-0 text-xs text-faint">{t("insights.emotionNote")}</p>
+                    </>
+                ) : (
+                    <p className="m-0 text-[13px] text-muted">
+                        {analysis.emotion_error ? firstSentence(analysis.emotion_error) : t("insights.emotionOff")}{" "}
+                        <Link href="/models">{t("insights.chooseModel")}</Link>
+                    </p>
+                )}
+            </Panel>
+
+            <Panel className="gap-3">
+                <Eyebrow>{t("insights.voice")}</Eyebrow>
                 <div className="grid grid-cols-2 gap-2.5">
                     {voice.map((v) => (
-                        <div key={v.label} className="flex flex-col gap-0.5 rounded-[10px] bg-surface-2 p-3">
-                            <span className="text-xs text-muted">{v.label}</span>
+                        <div key={v.label} className="flex min-w-0 flex-col gap-0.5 rounded-[10px] bg-surface-2 p-3">
+                            <span className="text-xs text-muted">{t(v.label)}</span>
                             <span className="font-mono text-lg font-semibold">{v.value}</span>
                             <span className="text-xs text-muted">{v.note}</span>
                         </div>
                     ))}
                 </div>
                 <details className="border-t border-line pt-2.5">
-                    <summary className="flex min-h-8 cursor-pointer items-center text-[13px] text-muted">Technical details</summary>
+                    <summary className="flex min-h-8 cursor-pointer items-center text-[13px] text-muted">{t("insights.technical")}</summary>
                     <dl className="mt-2 mb-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 text-[13px]">
-                        <dt className="text-muted">Tempo</dt>
-                        <dd className="m-0 font-mono">{Math.round(f.tempo_bpm)} BPM</dd>
-                        <dt className="text-muted">Brightness (spectral centroid)</dt>
-                        <dd className="m-0 font-mono">{Math.round(f.spectral.centroid_mean_hz)} Hz</dd>
-                        <dt className="text-muted">Syllables per second</dt>
-                        <dd className="m-0 font-mono">{f.speaking_rate.syllables_per_sec.toFixed(1)}</dd>
-                        <dt className="text-muted">MFCC coefficients</dt>
-                        <dd className="m-0 font-mono">{f.mfcc_means.length} values</dd>
-                        <dt className="text-muted">Analysis time</dt>
-                        <dd className="m-0 font-mono">{analysis.processing_time.toFixed(1)} s</dd>
+                        {(
+                            [
+                                ["tech.tempo", `${number(f.tempo_bpm)} BPM`],
+                                ["tech.brightness", `${number(f.spectral.centroid_mean_hz)} Hz`],
+                                ["tech.syllables", number(f.speaking_rate.syllables_per_sec, 1)],
+                                ["tech.time", `${number(analysis.processing_time, 1)} s`],
+                            ] as const
+                        ).map(([label, value]) => (
+                            <div key={label} className="contents">
+                                <dt className="text-muted">{t(label)}</dt>
+                                <dd className="m-0 font-mono">{value}</dd>
+                            </div>
+                        ))}
                     </dl>
                 </details>
             </Panel>
 
-            {modelsLine && (
-                <p className="m-0 text-xs leading-relaxed text-faint">
-                    Models: {modelsLine}. <Link href="/models">Change models</Link>
-                </p>
-            )}
-        </aside>
+            <div className="flex flex-col items-start gap-2.5">
+                <button type="button" onClick={onAnalyze} disabled={work.analyzing} className={`${buttonSecondary} min-h-9 cursor-pointer text-[13px]`}>
+                    {t(work.analyzing ? "insights.busy" : "insights.again")}
+                </button>
+                {modelsLine && (
+                    <p className="m-0 text-xs leading-relaxed text-faint">
+                        {t("insights.models", { models: modelsLine })} <Link href="/models">{t("insights.changeModels")}</Link>
+                    </p>
+                )}
+            </div>
+        </Shell>
     );
 }
