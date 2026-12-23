@@ -191,6 +191,12 @@ def test_supertonic_voice_language_and_speed(client, supertonic):
     assert kwargs == {"voice_style": "M1", "lang": "fi", "speed": 2.0}
 
 
+def test_supertonic_spells_out_finnish_numbers_only(client, supertonic):
+    synth(client, text="Hinta on 25 euroa.", language="fi")
+    synth(client, text="It costs 25 euros.", language="en")
+    assert [text for text, _ in supertonic.calls] == ["Hinta on kaksikymmentäviisi euroa.", "It costs 25 euros."]
+
+
 def test_supertonic_clear_errors(client, supertonic):
     assert "cannot speak 'xh'" in synth(client, language="xh").json()["detail"]
     assert "Unknown Supertonic voice" in synth(client, voice="nobody").json()["detail"]
