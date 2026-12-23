@@ -41,7 +41,7 @@ Speechos is a local-first speech analysis and synthesis platform. Record speech 
 │     │                                                        │
 │     ├─ STT: faster-whisper (default), Vosk, WhisperX,        │
 │     │       Moonshine, NeMo, wav2vec2, Granite-Speech        │
-│     ├─ TTS: Piper (default, fi_FI-harri-medium), Supertonic, │
+│     ├─ TTS: Supertonic 3 (default), Piper (smallest tiers),   │
 │     │       Kokoro, Kitten, Chatterbox, Bark, eSpeak-NG,     │
 │     │       Docker engines → src/docker_tts.py               │
 │     ├─ Emotion: emotion2vec+, transformers SER pipelines     │
@@ -107,8 +107,8 @@ the live text never affects it. The socket checks the page's origin, because bro
 |---|---|
 | faster-whisper / WhisperX | passed through; `None` = auto-detect (response has detected `language`) |
 | Piper | if the configured voice speaks another language, the request language's voice is loaded as a separate cached model (`fi` → `fi_FI-harri-medium`, `en` → `en_US-lessac-medium`, also `sv`, `de`) |
-| Supertonic | 31 languages incl. Finnish and English; others → 400 |
-| Kokoro | one `KPipeline` per lang code (en, en-gb, es, fr, hi, it, pt, ja, zh); Finnish → **400** with a pointer to Piper |
+| Supertonic | 31 languages incl. Finnish and English; others → 400; `None` = guessed from the text |
+| Kokoro | one `KPipeline` per lang code (en, en-gb, es, fr, hi, it, pt, ja, zh); Finnish → **400** with a pointer to Supertonic and Piper |
 | Kitten, Parler | English only; other languages → 400 |
 | Chatterbox | Multilingual: `language_id`; English model: non-English → 400 |
 | eSpeak-NG | language selects the eSpeak voice |

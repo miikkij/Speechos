@@ -29,12 +29,12 @@ tier: auto
 #   compute_type: float16       # float16 | int8_float16 | int8
 
 # tts:
-#   # Native (in-process): piper | kokoro | kitten | chatterbox | bark | espeak
+#   # Native (in-process): supertonic | piper | kokoro | kitten | chatterbox | bark | espeak
 #   # Docker (WSL2 GPU):   vibevoice | qwen3-tts | xtts | chattts | melotts | orpheus | fish-speech | cosyvoice | parler
-#   # Default on every tier: Piper Finnish. Requests with language=en switch to
-#   # en_US-lessac-medium automatically. Kokoro has no Finnish (returns 400 for fi).
-#   engine: piper
-#   model: fi_FI-harri-medium
+#   # Default: Supertonic 3; Piper fi_FI-harri-medium on cpu-2gb and cpu-4gb. With Piper, requests with
+#   # language=en switch to en_US-lessac-medium automatically. Kokoro has no Finnish (returns 400 for fi).
+#   engine: supertonic          # piper
+#   model: supertonic-3         # fi_FI-harri-medium
 #   device: cpu
 
 # tts_expressive:

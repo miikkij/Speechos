@@ -140,7 +140,7 @@ uv run python bench/make_listen_page.py            # → bench/listen/index.html
 
 | Moottori | Mikä | Lisenssi |
 |---|---|---|
-| `piper-fi` | Piper `fi_FI-harri-medium` (tuotannon oletus) | moottori GPL-3.0 (piper-tts 1.4); ääni CC0-data, hienosäädetty lessacista (Blizzard-2013-lisenssi) |
+| `piper-fi` | Piper `fi_FI-harri-medium` (oletus pienimmillä koneilla) | moottori GPL-3.0 (piper-tts 1.4); ääni CC0-data, hienosäädetty lessacista (Blizzard-2013-lisenssi) |
 | `supertonic-f1` … `-m5` | Supertonic 3, kymmenen ääntä, ONNX prosessorilla | koodi MIT, malli OpenRAIL-M |
 | `espeak-fi` | eSpeak NG | GPL-3.0 |
 | `edge-noora`, `edge-harri` | Microsoft Edge -neuraaliäänet (pilvi, **vain vertailukohta**) | palvelun ehdot |
@@ -249,7 +249,8 @@ yleiskieltä, ja murremalli kirjoittaa murteen yleiskielellä. Oletusmalli kirjo
 yleiskielen mallissa, ja murremallin voi valita Mallit-sivulta.
 
 Kuuntelusivu: `make_listen_page.py --dir bench/listen-2026-12` (Piper, Chatterbox-Finnish, Supertonic F1, F3, M4 ja M5;
-klipit tasattu samaan äänekkyyteen). Oletusääni päätetään kuuntelun jälkeen.
+klipit tasattu samaan äänekkyyteen). Oletusääneksi valittiin 23.12.2026 Supertonic M5 näiden
+mittausten perusteella; kuuntelu on vielä tekemättä.
 
 FLEURS-pinnaus vaihtui, koska vanha revisio on poistettu Hugging Facesta. Test- ja validation-tiedostot ovat
 tavulleen samat.

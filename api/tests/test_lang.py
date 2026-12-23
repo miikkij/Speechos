@@ -37,5 +37,5 @@ def test_kokoro_codes():
     assert kokoro_lang_code(None) == "a"
     assert kokoro_lang_code("en-gb") == "b"
     assert kokoro_lang_code("ja") == "j"
-    with pytest.raises(UnsupportedLanguageError, match="Finnish use Piper"):
+    with pytest.raises(UnsupportedLanguageError, match="Finnish use Supertonic or Piper"):
         kokoro_lang_code("fi")

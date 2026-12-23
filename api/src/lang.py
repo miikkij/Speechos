@@ -13,8 +13,7 @@ AUTO_VALUES = {"", "auto", "none", "detect"}
 _LANG_RE = re.compile(r"^[a-z]{2,3}([-_][a-z0-9]{2,8})?$", re.IGNORECASE)
 
 # Default Piper voice per language, used when a request asks for a language the
-# configured Piper voice does not speak. Finnish voice per the FI benchmark
-# (fi_FI-harri-medium, CER 3.5 %).
+# configured Piper voice does not speak.
 PIPER_VOICES: dict[str, str] = {
     "fi": "fi_FI-harri-medium",
     "en": "en_US-lessac-medium",
@@ -86,6 +85,6 @@ def kokoro_lang_code(language: str | None) -> str:
         raise UnsupportedLanguageError(
             f"Kokoro does not support language '{language}'. "
             f"Supported: {', '.join(sorted(k for k in KOKORO_LANG_CODES if '-' not in k))}. "
-            "For Finnish use Piper (fi_FI-harri-medium)."
+            "For Finnish use Supertonic or Piper (fi_FI-harri-medium)."
         )
     return code

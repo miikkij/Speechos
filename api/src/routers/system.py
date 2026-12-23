@@ -55,7 +55,7 @@ MODEL_OPTIONS = {
     "tts": [
         # ── Native engines (run in-process) ─────────────────
         # Piper — ultra-fast CPU ONNX
-        {"engine": "piper", "model": "en_US-lessac-medium", "label": "Piper: Lessac Medium (default, fastest)"},
+        {"engine": "piper", "model": "en_US-lessac-medium", "label": "Piper: Lessac Medium (fastest)"},
         {"engine": "piper", "model": "en_US-lessac-high", "label": "Piper: Lessac High Quality"},
         {"engine": "piper", "model": "en_US-amy-medium", "label": "Piper: Amy Medium"},
         {"engine": "piper", "model": "en_US-ryan-medium", "label": "Piper: Ryan Medium"},
@@ -65,9 +65,9 @@ MODEL_OPTIONS = {
         # Piper — Finnish voices (rhasspy/piper-voices)
         {"engine": "piper", "model": "fi_FI-harri-medium", "label": "Piper: Harri Finnish Medium (fi, fast, CPU)"},
         {"engine": "piper", "model": "fi_FI-harri-low", "label": "Piper: Harri Finnish Low (fi, fastest)"},
-        # Supertonic 3 — 31 languages, 10 voices, 44.1 kHz, CPU (code MIT, model OpenRAIL-M)
+        # Supertonic 3 — 31 languages, 10 voices (the default first), 44.1 kHz, CPU (code MIT, model OpenRAIL-M)
         {"engine": "supertonic", "model": "supertonic-3", "label": "Supertonic 3 (fi + 30 langs, 10 voices, CPU)",
-         "voices": ["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"]},
+         "voices": ["M5", "M1", "M2", "M3", "M4", "F1", "F2", "F3", "F4", "F5"]},
         # Kokoro — #1 TTS Arena, 82M params
         {"engine": "kokoro", "model": "default", "label": "Kokoro 82M (best quality/size, CPU+GPU)"},
         # Kitten TTS — 15M ultra-tiny CPU model (new 2026)

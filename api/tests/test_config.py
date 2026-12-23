@@ -101,10 +101,11 @@ def test_tier_env_override_and_validation(monkeypatch):
         detect_hardware()
 
 
-def test_every_tier_defaults_to_finnish_piper():
+def test_every_tier_speaks_finnish():
     for name, tier in TIER_CONFIGS.items():
-        assert tier["tts"]["engine"] == "piper", name
-        assert tier["tts"]["model"] == "fi_FI-harri-medium", name
+        # The two smallest tiers have too little memory for Supertonic
+        expected = ("piper", "fi_FI-harri-medium") if name in ("cpu-2gb", "cpu-4gb") else ("supertonic", "supertonic-3")
+        assert (tier["tts"]["engine"], tier["tts"]["model"]) == expected, name
         assert tier["stt"]["engine"] == "faster-whisper", name  # multilingual everywhere
 
 

@@ -1,6 +1,6 @@
 # Hardware Tier System & Model Selection
 
-> Last updated: 2026-10-09. Source of truth: `TIER_CONFIGS` in `api/src/config.py`.
+> Last updated: 2026-12-23. Source of truth: `TIER_CONFIGS` in `api/src/config.py`.
 
 ## Overview
 
@@ -8,10 +8,11 @@ At startup Speechos detects CPU cores, RAM, and (via PyTorch) CUDA GPU + VRAM, p
 **compute mode** and a **tier**, and loads that tier's model defaults. `config.yaml` and
 `SPEECHOS_*` environment variables override any of it.
 
-Defaults are Finnish-first: every tier synthesizes with **Piper `fi_FI-harri-medium`**
-(FI benchmark CER 3.5 %) and transcribes with multilingual **faster-whisper**
-(large-v3 FLEURS-fi WER 7.9 % on GPU tiers). A request in another language switches to
-that language's Piper voice automatically (see ARCHITECTURE.md → Languages).
+Defaults are Finnish-first: speech is synthesized with **Supertonic 3**, voice M5
+(FI benchmark CER 1.7 %), on `cpu-2gb` and `cpu-4gb` with **Piper `fi_FI-harri-medium`** (CER 5.2 %, less memory),
+and transcribed with multilingual **faster-whisper**
+(large-v3 FLEURS-fi WER 7.9 % on GPU tiers). Supertonic speaks 31 languages; with
+Piper a request in another language switches to that language's voice automatically (see ARCHITECTURE.md → Languages).
 
 ---
 
@@ -43,21 +44,21 @@ Forcing `SPEECHOS_COMPUTE_MODE=cpu` on a GPU machine selects a CPU tier and make
 |---|---|---|---|---|---|
 | **cpu-2gb** | tiny int8 (cpu) | Piper fi_FI-harri-medium | — | — | Silero |
 | **cpu-4gb** | tiny int8 (cpu) | Piper fi_FI-harri-medium | — | — | Silero |
-| **cpu-8gb** | base int8 (cpu) | Piper fi_FI-harri-medium | — | Nemotron 3 (cpu) | Silero |
-| **cpu-16gb** | small int8 (cpu) | Piper fi_FI-harri-medium (+ `tts_fast`) | — | Nemotron 3 (cpu) | Silero |
-| **cpu-32gb** | medium int8 (cpu) | Piper fi_FI-harri-medium | — | Nemotron 3 (cpu) | Silero |
-| **gpu-4gb** | small float16 (cuda) | Piper fi_FI-harri-medium | — | Nemotron 3 (cuda) | Silero |
-| **gpu-8gb** | turbo float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec base (cuda) | Nemotron 3 (cuda) | Silero |
-| **gpu-12gb** | large-v3 int8_float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec base (cuda) | Nemotron 3 (cuda) | Silero |
-| **gpu-24gb** | large-v3 float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec+ large (cuda) | Nemotron 3 (cuda) | Silero |
-| **gpu-32gb** | large-v3 float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec+ large (cuda) | Nemotron 3 (cuda) | Silero |
-| **hybrid-4gb-gpu** | small float16 (cuda) | Piper fi_FI-harri-medium | — | Nemotron 3 (cuda) | Silero |
-| **hybrid-8gb-gpu** | turbo float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec base (cuda) | Nemotron 3 (cuda) | Silero |
-| **hybrid-12gb-gpu** | large-v3 int8_float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec base (cuda) | Nemotron 3 (cuda) | Silero |
-| **hybrid-24gb-gpu** | large-v3 float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec+ large (cuda) | Nemotron 3 (cuda) | Silero |
-| **hybrid-32gb-gpu** | large-v3 float16 (cuda) | Piper fi_FI-harri-medium | emotion2vec+ large (cuda) | Nemotron 3 (cuda) | Silero |
+| **cpu-8gb** | base int8 (cpu) | Supertonic 3 | — | Nemotron 3 (cpu) | Silero |
+| **cpu-16gb** | small int8 (cpu) | Supertonic 3 (+ Piper as `tts_fast`) | — | Nemotron 3 (cpu) | Silero |
+| **cpu-32gb** | medium int8 (cpu) | Supertonic 3 | — | Nemotron 3 (cpu) | Silero |
+| **gpu-4gb** | small float16 (cuda) | Supertonic 3 | — | Nemotron 3 (cuda) | Silero |
+| **gpu-8gb** | turbo float16 (cuda) | Supertonic 3 | emotion2vec base (cuda) | Nemotron 3 (cuda) | Silero |
+| **gpu-12gb** | large-v3 int8_float16 (cuda) | Supertonic 3 | emotion2vec base (cuda) | Nemotron 3 (cuda) | Silero |
+| **gpu-24gb** | large-v3 float16 (cuda) | Supertonic 3 | emotion2vec+ large (cuda) | Nemotron 3 (cuda) | Silero |
+| **gpu-32gb** | large-v3 float16 (cuda) | Supertonic 3 | emotion2vec+ large (cuda) | Nemotron 3 (cuda) | Silero |
+| **hybrid-4gb-gpu** | small float16 (cuda) | Supertonic 3 | — | Nemotron 3 (cuda) | Silero |
+| **hybrid-8gb-gpu** | turbo float16 (cuda) | Supertonic 3 | emotion2vec base (cuda) | Nemotron 3 (cuda) | Silero |
+| **hybrid-12gb-gpu** | large-v3 int8_float16 (cuda) | Supertonic 3 | emotion2vec base (cuda) | Nemotron 3 (cuda) | Silero |
+| **hybrid-24gb-gpu** | large-v3 float16 (cuda) | Supertonic 3 | emotion2vec+ large (cuda) | Nemotron 3 (cuda) | Silero |
+| **hybrid-32gb-gpu** | large-v3 float16 (cuda) | Supertonic 3 | emotion2vec+ large (cuda) | Nemotron 3 (cuda) | Silero |
 
-Piper and Silero always run on the CPU. emotion2vec models are
+Supertonic, Piper and Silero always run on the CPU. emotion2vec models are
 `iic/emotion2vec_base_finetuned` and `iic/emotion2vec_plus_large` (FunASR).
 
 **Nemotron 3** is `nvidia/Nemotron-3-Diarization` (transformers, not gated, up to 8 speakers).
@@ -70,7 +71,7 @@ cpu-2gb used Vosk before; the bundled Vosk model is English-only, so it now uses
 tiny. Vosk remains selectable (`SPEECHOS_STT_ENGINE=vosk`).
 
 Models download on first use: Whisper → `<model_dir>/whisper`, Piper →
-`<model_dir>/piper`, Vosk → `<model_dir>/vosk`; HuggingFace models use the HF cache.
+`<model_dir>/piper`, Supertonic → `<model_dir>/supertonic-3`, Vosk → `<model_dir>/vosk`; HuggingFace models use the HF cache.
 
 ---
 

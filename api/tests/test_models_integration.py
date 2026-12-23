@@ -48,6 +48,14 @@ def test_piper_finnish_voice(real_manager):
     assert np.abs(audio).max() > 0.05
 
 
+def test_default_voice_is_understood(real_manager, app_config):
+    app_config.tts = ModelConfig(engine="supertonic", model="supertonic-3")
+    audio = _synth_fi(real_manager)
+    key, cfg = real_manager.resolve("stt")
+    text = real_manager.run_sync(key, cfg, lambda stt, c: transcribe_array(stt, c, audio, "fi"))["text"].lower()
+    assert "huomenta" in text and "suomenkielinen" in text.replace(" ", ""), text  # small Whisper splits compounds
+
+
 def test_whisper_transcribes_finnish(real_manager):
     audio = prepare_for_model(FI_SAMPLE) if FI_SAMPLE.exists() else _synth_fi(real_manager)
     key, cfg = real_manager.resolve("stt")

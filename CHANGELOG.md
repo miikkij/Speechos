@@ -16,13 +16,18 @@ All notable changes to Speechos are recorded here. The format follows
 - **Name the speakers and recordings.**
 - **Add many files at once**; they are processed one after another.
 - **Supertonic 3** text-to-speech: ten voices, 31 languages including Finnish, runs on the CPU.
-  In the Finnish benchmark it gets 1.7–2.6 % of characters wrong, against 5.2 % for Piper. Piper stays the default.
+  In the Finnish benchmark it gets 1.7–2.6 % of characters wrong, against 5.2 % for Piper.
 - **Finnish dialect model** (GAIK-project/whisper-large-v3-fi-dialects) as a choice for Finnish speech. Finnish Whisper
   models are now downloaded and converted by the app when they are chosen.
 - The Models view shows which models are already on disk and which are downloaded on first use.
 
 ### Changed
 
+- **The default voice is Supertonic 3 (voice M5)** instead of Piper, except on computers with 4 GB of memory or less and
+  no GPU. The first use downloads about 385 MB. It is slower than Piper but still faster than real time, and its model
+  license (OpenRAIL-M) restricts some uses. To keep Piper, set `SPEECHOS_TTS_ENGINE=piper` and
+  `SPEECHOS_TTS_MODEL=fi_FI-harri-medium`. Send `language` with API requests: without it Supertonic guesses the
+  language, and Finnish numbers are not spelled out first.
 - Speakers are told apart with NVIDIA Nemotron-3-Diarization (up to 8 speakers, no token needed). Resemblyzer is the
   fallback. Transcripts are split where the speaker changes, word by word.
 - transformers 5, Next.js 16.5.3 and refreshed packages.

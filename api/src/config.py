@@ -79,8 +79,10 @@ class AppConfig:
 
 # ── Tier definitions ──────────────────────────────────────
 
-# Finnish-first default voice (FI benchmark winner, CER 3.5 %). Requests with
-# another language switch to that language's Piper voice (see src/lang.py).
+# Default voice: Supertonic 3 speaks 31 languages on the CPU. In the Finnish benchmark it gets 1.7–2.6 % of characters
+# wrong against 5.2 % for Piper. It takes about 0.5 GB of memory, so the smallest tiers keep Piper (requests with
+# another language switch to that language's Piper voice, see src/lang.py).
+_SUPERTONIC: dict[str, Any] = {"engine": "supertonic", "model": "supertonic-3", "device": "cpu"}
 _PIPER_FI: dict[str, Any] = {"engine": "piper", "model": "fi_FI-harri-medium", "device": "cpu"}
 
 # Speaker diarization: NVIDIA Nemotron-3-Diarization (up to 8 speakers, not gated, commercial use allowed).
@@ -109,14 +111,14 @@ TIER_CONFIGS: dict[str, Any] = {
     },
     "cpu-8gb": {
         "stt": {"engine": "faster-whisper", "model": "base", "device": "cpu", "compute_type": "int8"},
-        "tts": _PIPER_FI,
+        "tts": _SUPERTONIC,
         "emotion": None,
         "diarization": _NEMOTRON_CPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
     },
     "cpu-16gb": {
         "stt": {"engine": "faster-whisper", "model": "small", "device": "cpu", "compute_type": "int8"},
-        "tts": _PIPER_FI,
+        "tts": _SUPERTONIC,
         "tts_fast": _PIPER_FI,
         "emotion": None,
         "diarization": _NEMOTRON_CPU,
@@ -124,7 +126,7 @@ TIER_CONFIGS: dict[str, Any] = {
     },
     "cpu-32gb": {
         "stt": {"engine": "faster-whisper", "model": "medium", "device": "cpu", "compute_type": "int8"},
-        "tts": _PIPER_FI,
+        "tts": _SUPERTONIC,
         "emotion": None,
         "diarization": _NEMOTRON_CPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
@@ -132,35 +134,35 @@ TIER_CONFIGS: dict[str, Any] = {
     # GPU-only
     "gpu-4gb": {
         "stt": {"engine": "faster-whisper", "model": "small", "device": "cuda", "compute_type": "float16"},
-        "tts": _PIPER_FI,
+        "tts": _SUPERTONIC,
         "emotion": None,
         "diarization": _NEMOTRON_GPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
     },
     "gpu-8gb": {
         "stt": {"engine": "faster-whisper", "model": "turbo", "device": "cuda", "compute_type": "float16"},
-        "tts": _PIPER_FI,
+        "tts": _SUPERTONIC,
         "emotion": {"engine": "emotion2vec", "model": "iic/emotion2vec_base_finetuned", "device": "cuda"},
         "diarization": _NEMOTRON_GPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
     },
     "gpu-12gb": {
         "stt": {"engine": "faster-whisper", "model": "large-v3", "device": "cuda", "compute_type": "int8_float16"},
-        "tts": _PIPER_FI,
+        "tts": _SUPERTONIC,
         "emotion": {"engine": "emotion2vec", "model": "iic/emotion2vec_base_finetuned", "device": "cuda"},
         "diarization": _NEMOTRON_GPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
     },
     "gpu-24gb": {
         "stt": {"engine": "faster-whisper", "model": "large-v3", "device": "cuda", "compute_type": "float16"},
-        "tts": _PIPER_FI,
+        "tts": _SUPERTONIC,
         "emotion": {"engine": "emotion2vec", "model": "iic/emotion2vec_plus_large", "device": "cuda"},
         "diarization": _NEMOTRON_GPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
     },
     "gpu-32gb": {
         "stt": {"engine": "faster-whisper", "model": "large-v3", "device": "cuda", "compute_type": "float16"},
-        "tts": _PIPER_FI,
+        "tts": _SUPERTONIC,
         "emotion": {"engine": "emotion2vec", "model": "iic/emotion2vec_plus_large", "device": "cuda"},
         "diarization": _NEMOTRON_GPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
@@ -168,35 +170,35 @@ TIER_CONFIGS: dict[str, Any] = {
     # Hybrid
     "hybrid-4gb-gpu": {
         "stt": {"engine": "faster-whisper", "model": "small", "device": "cuda", "compute_type": "float16"},
-        "tts": _PIPER_FI,
+        "tts": _SUPERTONIC,
         "emotion": None,
         "diarization": _NEMOTRON_GPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
     },
     "hybrid-8gb-gpu": {
         "stt": {"engine": "faster-whisper", "model": "turbo", "device": "cuda", "compute_type": "float16"},
-        "tts": _PIPER_FI,
+        "tts": _SUPERTONIC,
         "emotion": {"engine": "emotion2vec", "model": "iic/emotion2vec_base_finetuned", "device": "cuda"},
         "diarization": _NEMOTRON_GPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
     },
     "hybrid-12gb-gpu": {
         "stt": {"engine": "faster-whisper", "model": "large-v3", "device": "cuda", "compute_type": "int8_float16"},
-        "tts": _PIPER_FI,
+        "tts": _SUPERTONIC,
         "emotion": {"engine": "emotion2vec", "model": "iic/emotion2vec_base_finetuned", "device": "cuda"},
         "diarization": _NEMOTRON_GPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
     },
     "hybrid-24gb-gpu": {
         "stt": {"engine": "faster-whisper", "model": "large-v3", "device": "cuda", "compute_type": "float16"},
-        "tts": _PIPER_FI,
+        "tts": _SUPERTONIC,
         "emotion": {"engine": "emotion2vec", "model": "iic/emotion2vec_plus_large", "device": "cuda"},
         "diarization": _NEMOTRON_GPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},
     },
     "hybrid-32gb-gpu": {
         "stt": {"engine": "faster-whisper", "model": "large-v3", "device": "cuda", "compute_type": "float16"},
-        "tts": _PIPER_FI,
+        "tts": _SUPERTONIC,
         "emotion": {"engine": "emotion2vec", "model": "iic/emotion2vec_plus_large", "device": "cuda"},
         "diarization": _NEMOTRON_GPU,
         "vad": {"engine": "silero", "model": "v5", "device": "cpu"},

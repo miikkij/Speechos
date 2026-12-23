@@ -26,7 +26,7 @@ Speechos is a local-first speech analysis and synthesis platform. It records spe
 - **Package manager**: uv
 - **Framework**: FastAPI (async, WebSocket)
 - **STT**: faster-whisper (primary), Vosk (lightweight CPU)
-- **TTS**: Piper (default, speed), Supertonic 3 (ten Finnish voices, CPU), Kokoro (English), Orpheus 3B (emotion)
+- **TTS**: Supertonic 3 (default, ten Finnish voices, CPU), Piper (fastest, default on cpu-2gb/4gb), Kokoro (English), Orpheus 3B (emotion)
 - **Emotion**: emotion2vec+ (speech emotion recognition)
 - **Analysis**: Nemotron 3 Diarization (pyannote/Resemblyzer selectable), Silero VAD, librosa
 - **GPU**: PyTorch + CUDA when available, CPU fallback always provided
@@ -65,7 +65,7 @@ web: lint + typecheck + build).
 - Auto-detects GPU/CPU/RAM/VRAM and selects optimal models
 - Override with `SPEECHOS_TIER=gpu-32gb`, `SPEECHOS_COMPUTE_MODE=cpu`, per-model
   `SPEECHOS_<SLOT>_{ENGINE,MODEL,DEVICE,COMPUTE_TYPE}` env vars or `config.yaml`
-- Finnish-first defaults: TTS Piper `fi_FI-harri-medium` on every tier; web UI language defaults to `fi`
+- Finnish-first defaults: TTS Supertonic 3 voice M5 (Piper `fi_FI-harri-medium` on cpu-2gb/4gb); web UI language defaults to `fi`
 - Tiers: cpu-{2,4,8,16,32}gb, gpu-{4,8,12,24,32}gb, hybrid-{4,8,12,24,32}gb-gpu
 - See `docs/architecture/HARDWARE-TIERS.md` for full tier matrix
 

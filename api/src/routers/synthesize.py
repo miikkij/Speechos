@@ -244,7 +244,7 @@ def synthesize_wav(tts: Any, cfg: ModelConfig, inp: SynthesisInput) -> bytes:
     raise HTTPException(500, f"Unknown TTS engine: {engine}")
 
 
-_SUPERTONIC_DEFAULT_VOICE = "F1"
+_SUPERTONIC_DEFAULT_VOICE = "M5"  # fewest errors in the Finnish benchmark
 
 
 def _supertonic(tts: Any, inp: SynthesisInput) -> bytes:

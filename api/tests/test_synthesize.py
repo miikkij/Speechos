@@ -149,7 +149,7 @@ def test_docker_engine_is_proxied(client, app_config, monkeypatch):
 
 class FakeSupertonic:
     sample_rate = 44_100
-    voice_style_names = ["F1", "M1"]
+    voice_style_names = ["F1", "M1", "M5"]
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict]] = []
@@ -189,6 +189,13 @@ def test_supertonic_voice_language_and_speed(client, supertonic):
     text, kwargs = supertonic.calls[0]
     assert "👋" not in text and "maailma" in text  # one emoji must not stop the whole text
     assert kwargs == {"voice_style": "M1", "lang": "fi", "speed": 2.0}
+
+
+def test_supertonic_default_voice_is_the_first_choice_in_the_ui(client, supertonic):
+    synth(client, text="Hei", language="fi")
+    options = client.get("/api/system/model-options").json()["options"]["tts"]
+    voices = next(o for o in options if o["engine"] == "supertonic")["voices"]
+    assert supertonic.calls[0][1]["voice_style"] == voices[0] == "M5"
 
 
 def test_supertonic_spells_out_finnish_numbers_only(client, supertonic):

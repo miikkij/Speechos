@@ -29,7 +29,7 @@ const NOTES_FI: Record<string, string> = {
     "wav2vec2-stt|facebook/wav2vec2-base-960h": "englanti, pieni",
     "wav2vec2-stt|facebook/wav2vec2-large-960h": "englanti, suurempi",
 
-    "piper|en_US-lessac-medium": "englannin oletusääni, nopein",
+    "piper|en_US-lessac-medium": "englanti, nopein",
     "piper|fi_FI-harri-medium": "suomi, nopea, toimii prosessorilla",
     "piper|fi_FI-harri-low": "suomi, nopein",
     "supertonic|supertonic-3": "suomi ja 30 muuta kieltä, 10 ääntä, toimii prosessorilla",

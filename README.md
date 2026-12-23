@@ -90,13 +90,13 @@ it is spoken ("sit", "semmoset"), which counts as errors here.
 
 | Text to speech (round trip, 38 sentences × 3 seeds) | CER | Real-time factor | Notes |
 |---|---:|---:|---|
-| Piper `fi_FI-harri-medium` (default) | 4.65 % ± 1.33 | 0.036 | Fastest, runs on CPU; garbles some short replies (e.g. "Ymmärrän.") |
-| [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), ten voices | 1.7–2.6 % | about 0.55 | Clearest in the benchmark, also in short replies; runs on CPU, optional choice |
+| Piper `fi_FI-harri-medium` | 4.65 % ± 1.33 | 0.036 | Fastest, runs on CPU; garbles some short replies (e.g. "Ymmärrän.") |
+| [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), ten voices (default: M5, 1.7 %) | 1.7–2.6 % | about 0.25 | Clearest in the benchmark, also in short replies; runs on CPU |
 | Chatterbox-Finnish + Finnish reference voice (CUDA graph) | 3.29 % ± 0.26 | 0.43 | Most natural local voice; optional engine, ~4.4 GB VRAM |
 | eSpeak-NG Finnish | 9.94 % | 0.02 | Robotic fallback |
 
-Supertonic was measured in December on a computer busy with other work, so its speed is approximate. Piper scored
-5.24 % in the same run.
+Supertonic was measured in December; Piper scored 5.24 % in the same run. Its speed is from a few sentences on an idle
+desktop computer (Core i9-13900KF).
 
 **Finnish Whisper.** On GPU tiers that run large-v3, requests with `language=fi` use whisper-large-finnish-v3
 automatically once it is on disk; other languages keep large-v3. To get it, choose it under Models → Finnish speech to
@@ -107,7 +107,7 @@ Turn it off with `SPEECHOS_STT_FI_ENGINE=none`, or point `stt_fi` in `config.yam
 
 **Chatterbox-Finnish.** Install with `uv sync --extra tts-fi` and pick it under Models → Text to speech or in the
 Synthesize view. It downloads about 4 GB on first use, clones a voice from a Finnish reference clip, and reads numbers,
-dates and abbreviations through a Finnish text normalizer (also used in front of Piper).
+dates and abbreviations through a Finnish text normalizer (also used in front of Supertonic and Piper).
 
 Full method, all engines and how to reproduce: [api/bench/README.md](api/bench/README.md).
 
@@ -131,7 +131,7 @@ The API detects GPU, VRAM and RAM and picks models per tier:
 | `gpu-24gb`, `gpu-32gb` | Whisper large-v3 (fp16) | emotion2vec+ large | Nemotron 3 |
 
 `hybrid-*-gpu` tiers (GPU plus at least 8 GB RAM) use the same models as the matching `gpu-*` tier. Text to speech is
-Piper (Finnish Harri, English Lessac) on every tier. Speakers are told apart with
+Supertonic 3 (about 385 MB, 0.5 GB of memory), and Piper on `cpu-2gb` and `cpu-4gb`. Speakers are told apart with
 [Nemotron-3-Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) (up to 8 speakers, about 400 MB, no
 token needed); if it cannot be downloaded, Resemblyzer takes over automatically.
 
@@ -213,7 +213,7 @@ The web image bakes in the API URL the browser uses (`SPEECHOS_PUBLIC_API_URL`, 
 - **Web**: Next.js 16, React 19, TypeScript, Tailwind CSS 4
 - **API**: Python 3.11–3.13, FastAPI, uvicorn, PyTorch 2.11 (CUDA 12.8 or CPU)
 - **Speech to text**: faster-whisper (Vosk, WhisperX, NeMo and others selectable)
-- **Text to speech**: Piper (Supertonic, Kokoro, Chatterbox, Kitten, eSpeak-NG and Docker engines selectable)
+- **Text to speech**: Supertonic 3 (Piper, Kokoro, Chatterbox, Kitten, eSpeak-NG and Docker engines selectable)
 - **Analysis**: librosa, emotion2vec+, Nemotron 3 Diarization (pyannote, Resemblyzer selectable), Silero VAD
 - **Tooling**: pnpm, uv, ruff, ESLint, GitHub Actions
 

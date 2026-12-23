@@ -89,7 +89,7 @@ class ModelManager:
         if cfg.engine in _ENGLISH_ONLY_TTS and lang not in (None, "en"):
             raise UnsupportedLanguageError(
                 f"TTS engine '{cfg.engine}' only supports English, not '{language}'. "
-                "For Finnish use Piper (fi_FI-harri-medium) or Chatterbox Multilingual."
+                "For Finnish use Supertonic, Piper (fi_FI-harri-medium) or Chatterbox Multilingual."
             )
         return slot, cfg
 
