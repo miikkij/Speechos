@@ -15,7 +15,7 @@ const NOTES_FI: Record<string, string> = {
     "faster-whisper|large-v3": "tarkin",
     "faster-whisper|Systran/faster-distil-whisper-large-v3": "nopea, vain englanti",
     "faster-whisper|Finnish-NLP/whisper-large-finnish-v3": "tarkin yleiskieliseen puheeseen",
-    "faster-whisper|GAIK-project/whisper-large-v3-fi-dialects": "tarkin murteisiin",
+    "faster-whisper|GAIK-project/whisper-large-v3-fi-dialects": "tarkin murteisiin, kirjoittaa yleiskieltä",
     "whisperx|large-v3": "sanatason aikaleimat",
     "vosk|vosk-model-small-en-us-0.15": "englanti, 40 Mt, toimii prosessorilla",
     "vosk|vosk-model-en-us-0.22": "englanti, 1,8 Gt, tarkempi",

@@ -50,7 +50,7 @@ MODEL_OPTIONS = {
     "stt_fi": [
         {"engine": "none", "model": "none", "label": "Same model as other languages"},
         {"engine": "faster-whisper", "model": finnish_whisper.STANDARD.repo, "label": "Finnish Whisper Large v3 (standard Finnish)"},
-        {"engine": "faster-whisper", "model": finnish_whisper.DIALECTS.repo, "label": "Finnish Dialects Whisper Large v3 (spoken Finnish and dialects)"},
+        {"engine": "faster-whisper", "model": finnish_whisper.DIALECTS.repo, "label": "Finnish Dialects Whisper Large v3 (best for dialects, writes standard Finnish)"},
     ],
     "tts": [
         # ── Native engines (run in-process) ─────────────────
