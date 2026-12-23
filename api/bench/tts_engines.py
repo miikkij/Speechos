@@ -120,11 +120,11 @@ class SupertonicEngine:
         self.info = EngineInfo(
             key, license="code MIT, model OpenRAIL-M",
             revision=f"supertonic {md.version('supertonic')}, Supertone/supertonic-3@{get_model_revision('supertonic-3')}",
-            params={"voice": voice, "total_steps": 8, "speed": 1.05}, notes="noise from numpy's global generator")
+            params={"voice": voice, "total_steps": 8, "speed": 1.05, "threads": 4}, notes="noise from numpy's global generator")
 
     def load(self) -> None:
         from supertonic import TTS
-        self.tts = TTS(model="supertonic-3", model_dir=self.model_dir)
+        self.tts = TTS(model="supertonic-3", model_dir=self.model_dir, intra_op_num_threads=4)  # as in the app
         self.style = self.tts.get_voice_style(self.voice)
 
     def synth(self, text: str, seed: int) -> tuple[np.ndarray, int, float]:

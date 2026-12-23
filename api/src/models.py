@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import threading
 from collections import OrderedDict
 from collections.abc import Callable
@@ -284,7 +285,10 @@ class ModelManager:
 
             # The package pins the model revision itself. Runs on the CPU.
             model = cfg.model or "supertonic-3"
-            return TTS(model=model, model_dir=self.model_dir / model)
+            # By default it takes every core and mostly waits for its own threads: four are as fast
+            return TTS(
+                model=model, model_dir=self.model_dir / model, intra_op_num_threads=min(4, os.cpu_count() or 1)
+            )
         if cfg.engine == "kokoro":
             try:
                 from kokoro import KPipeline
@@ -395,7 +399,6 @@ class ModelManager:
         if cfg.engine == "espeak":
             # eSpeak-NG via espeakng_loader DLL (ctypes) or system binary
             import ctypes
-            import os
             try:
                 import espeakng_loader
                 dll = ctypes.CDLL(str(espeakng_loader.get_library_path()))

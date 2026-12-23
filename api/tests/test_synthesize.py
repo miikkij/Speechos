@@ -196,3 +196,13 @@ def test_supertonic_clear_errors(client, supertonic):
     assert "Unknown Supertonic voice" in synth(client, voice="nobody").json()["detail"]
     assert synth(client, text="👋").status_code == 400
     assert supertonic.calls == []
+
+
+def test_supertonic_loads_with_few_threads(manager, monkeypatch):
+    """The package takes every core by default, which is no faster and stalls everything else."""
+    module = types.ModuleType("supertonic")
+    module.TTS = lambda **kwargs: kwargs
+    monkeypatch.setitem(sys.modules, "supertonic", module)
+    loaded = manager._load_tts(ModelConfig(engine="supertonic", model="supertonic-3"))
+    assert loaded["model"] == "supertonic-3" and loaded["model_dir"].name == "supertonic-3"
+    assert 1 <= loaded["intra_op_num_threads"] <= 4
