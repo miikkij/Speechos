@@ -91,6 +91,7 @@ uv run python bench/stt_fi.py --render bench/results/stt_fi_results_n100.json
 |---|---|---|
 | `large-v3`, `large-v3-turbo`, `medium` | faster-whisper (CT2) | MIT |
 | `fi-whisper-v3` | Finnish-NLP/whisper-large-finnish-v3 → CT2 float16 | Apache-2.0 |
+| `fi-dialects` | GAIK-project/whisper-large-v3-fi-dialects (haara `timestamps`) → CT2 float16 | Apache-2.0 |
 | `parakeet-tdt-0.6b-v3` | NeMo 3.0, aliprosessi `bench/nemo/` | CC-BY-4.0 |
 | `qwen3-asr-1.7b` | qwen-asr, aliprosessi `bench/qwen/`, bf16 | Apache-2.0 |
 
@@ -100,6 +101,7 @@ uv run python bench/stt_fi.py --render bench/results/stt_fi_results_n100.json
 - **`voxpopuli`** — facebook/voxpopuli fi test (Euroopan parlamentti, CC0). Sisältää kohdistusvirheitä
   (klipin puhe ≠ transkriptio), jotka nostavat kaikkien mallien CER:ää.
 - **`voxpopuli-short`** — VoxPopuli fi test+validation, klipit 1–5 s (keskustelun lyhyiden vuorojen proxy).
+- **`skn-dialects`** — GAIK-project/skn-finnish-dialects-asr test (murrehaastatteluja, CC-BY-4.0).
 - **`commonvoice`** — vain paikallisesta korpuksesta (`--cv-path`, odottaa `test.tsv` + `clips/`).
   Common Voice jaetaan lokakuusta 2025 alkaen vain Mozilla Data Collectivesta; HF-repo on tyhjä tynkä.
 
@@ -139,6 +141,7 @@ uv run python bench/make_listen_page.py            # → bench/listen/index.html
 | Moottori | Mikä | Lisenssi |
 |---|---|---|
 | `piper-fi` | Piper `fi_FI-harri-medium` (tuotannon oletus) | moottori GPL-3.0 (piper-tts 1.4); ääni CC0-data, hienosäädetty lessacista (Blizzard-2013-lisenssi) |
+| `supertonic-f1` … `-m5` | Supertonic 3, kymmenen ääntä, ONNX prosessorilla | koodi MIT, malli OpenRAIL-M |
 | `espeak-fi` | eSpeak NG | GPL-3.0 |
 | `edge-noora`, `edge-harri` | Microsoft Edge -neuraaliäänet (pilvi, **vain vertailukohta**) | palvelun ehdot |
 | `mms-tts-fin` | facebook/mms-tts-fin (VITS) | CC-BY-NC-4.0 — vain arviointiin |
@@ -207,6 +210,49 @@ Lyhyet 1–5 s klipit (VoxPopuli): large-v3 13,5 %, turbo 16,3 %, Parakeet 14,8 
 Piper hajoaa lyhyissä vuoroissa ("Joo, ymmärrän." → ~6 s höpinää joka ajossa). Chatterbox-Finnish on paras
 paikallinen ja vakaa; CUDA-graph-dekooderilla (`chatterbox-finnish-ref-graph`) RTF 1,28 → 0,43 ja TTFA 4,6 → 1,5 s
 bitilleen samalla äänellä (`results/tts_fi_results_v2-graph.md`).
+
+## Tulokset 2026-12-23: Supertonic 3 ja murremalli
+
+**TTS, 38 lausetta × 3 seediä** (`results/tts_fi_results_v4-supertonic.md`):
+
+| Moottori | CER ± sd | lyhyet CER | UTMOS22 |
+|---|---:|---:|---:|
+| Supertonic 3, 10 ääntä (paras M5, heikoin M3) | 1,71–2,63 % | 0–1,8 % | 3,56–3,93 |
+| Piper fi_FI-harri-medium (sama ajo) | 5,24 % ± 0,85 | 28,7 % | 3,35 |
+
+Supertonic toimii prosessorilla. Se varaa oletuksena kaikki ytimet eikä nopeudu siitä: sovellus ja benchmark käyttävät
+neljää säiettä. Ajo tehtiin kahdessa osassa rinnakkain kuormitetulla koneella, joten taulukon RTF- ja TTFA-sarakkeet
+ovat liian hitaita. Erillinen mittaus samalla koneella (kuorma 60 %): Supertonic RTF noin 0,55 ja lause noin 1,7 s,
+Piper RTF noin 0,1.
+
+**Numerot ja lyhenteet** (`results/tts_fi_results_v4-numbers*.md`, `number_items.py`): oikein luettuja kohtia
+
+| Moottori | ilman normalisointia | `--normalize-fi` |
+|---|---:|---:|
+| Piper | 78/90 | 79/90 |
+| Supertonic F1 | 68/90 | 85/90 |
+| Supertonic M1 | 67/90 | 85/90 |
+
+Siksi sovellus kirjoittaa numerot sanoiksi myös Supertonicille.
+
+**STT, n=300** (`results/stt_fi_results_dialects300.md`), WER / CER:
+
+| Malli | SKN-murteet | FLEURS-fi |
+|---|---:|---:|
+| `fi-dialects` (GAIK, murteet) | **21,8 %** / 9,0 % | 7,7 % / 1,72 % |
+| `fi-whisper-v3` (oletus) | 53,7 % / 19,4 % | **6,2 %** / 1,43 % |
+| `large-v3` | 38,9 % / 18,4 % | 7,5 % / 1,53 % |
+
+`fi-dialects` on koulutettu saman aineiston train-osalla; testikunnat eivät ole mukana siinä. Viitetekstit ovat
+yleiskieltä, ja murremalli kirjoittaa murteen yleiskielellä. Oletusmalli kirjoittaa enemmän niin kuin puhutaan ("sit",
+"semmoset"), mikä lasketaan tässä virheeksi. Oletus pysyy
+yleiskielen mallissa, ja murremallin voi valita Mallit-sivulta.
+
+Kuuntelusivu: `make_listen_page.py --dir bench/listen-2026-12` (Piper, Chatterbox-Finnish, Supertonic F1, F3, M4 ja M5;
+klipit tasattu samaan äänekkyyteen). Oletusääni päätetään kuuntelun jälkeen.
+
+FLEURS-pinnaus vaihtui, koska vanha revisio on poistettu Hugging Facesta. Test- ja validation-tiedostot ovat
+tavulleen samat.
 
 ## Referenssi-WAV:n teko (klonaus)
 `make_ref.py` (selain, ffmpeg PATH:ssa) tai `ffmpeg -i klippi.mp3 -ac 1 -ar 16000 bench/ref_fi.wav`.
